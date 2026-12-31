@@ -26,6 +26,17 @@ class KiryuuParserTest {
 
     private fun card(s: String) = """<div><div><a href="$site/manga/$s/"><img src="a.jpg" alt="$s"></a><div><a href="$site/manga/$s/">$s</a><span>Chapter 9</span></div></div></div>"""
 
+    @Test fun latestChapterAndGenresComeWithTheList() {
+        fun live(s: String, title: String, ch: String) = """<div><div><a href="$site/manga/$s/"><img src="a.jpg"></a></div><div><a href="$site/manga/$s/">$title</a><div><div><span>$ch</span><time>1 jam</time></div></div></div></div>"""
+        val html = "<div>" + live("solo-leveling", "Solo", "Chapter 52.1") + live("black-clover", "Black Clover Chapter 2", "Chapter 392") + live("tanpa", "Tanpa Nomor", "Baru") + "</div><button>1</button>"
+        val latest = KiryuuParser.latest(html)
+        assertEquals(mapOf("solo-leveling" to "52.1", "black-clover" to "392"), latest)
+        assertEquals("9", KiryuuParser.latest(card("a"))["a"])
+        val l = KiryuuParser.list(KiryuuParser.array("[$clover,$solo]"), listOf("solo-leveling", "black-clover"), false, latest).items
+        assertEquals(listOf("52.1", "392"), l.map { it.chapter })
+        assertEquals(listOf("Action", "Shounen"), l[1].genres)
+    }
+
     @Test fun catalogKeepsTheSiteOrder() {
         val html = card("solo-leveling") + card("black-clover") + card("sebuah-novel") + card("hilang") +
             """<a href="$site/manga/black-clover/chapter-392.756898/">Chapter 392</a><button>1</button><button><svg></svg></button>"""

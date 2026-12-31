@@ -12,7 +12,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** Satu komik di daftar (Beranda / Cari). [src] = id sumber (komiku, kiryuu, bacakomik, shinigami, …). */
-data class KomikItem(val src: String, val id: String, val title: String, val cover: String, val type: String, val score: String, val alt: String)
+data class KomikItem(val src: String, val id: String, val title: String, val cover: String, val type: String, val score: String, val alt: String,
+    /** Nomor chapter terbaru dan genre bila daftarnya memuat itu. [rating] = skor yang baru dipakai rak HP tegak (Shinigami). */
+    val chapter: String = "", val genres: List<String> = emptyList(), val rating: String = "",
+)
 
 data class KomikPageList(val items: List<KomikItem>, val hasNext: Boolean)
 
@@ -34,6 +37,8 @@ class KomikError(message: String, val blocked: Boolean = false) : Exception(mess
 internal fun JsonElement?.str(): String = (this as? JsonPrimitive)?.contentOrNull.orEmpty()
 internal fun JsonElement?.obj(): JsonObject? = this as? JsonObject
 internal fun JsonElement?.arr(): JsonArray = this as? JsonArray ?: JsonArray(emptyList())
+/** Nama-nama di daftar `[{"name":…}]`. */
+internal fun JsonElement?.names(): List<String> = arr().map { it.obj()?.get("name").str() }.filter { it.isNotEmpty() }
 
 object KomikModels {
     /** Jika respons berisi {error, blocked} lempar [KomikError]. */
@@ -288,6 +293,9 @@ object KomikFilters {
         "office workers", "academy", "school", "school life", "sport", "sports", "super power", "supernatural", "supranatural", "mecha", "gender bender", "genderswap",
         "crossdressing", "beasts", "knight", "sword fight", "sword master", "swormanship", "blacksmith", "genius", "strategy", "slow life", "gyaru", "fight")
     private val HIDE = setOf("comic", "manga", "manhwa", "manhua", "webtoon", "webtoons", "web comic", "long strip", "mangatoon", "latest", "dra", "shoujo(g)", "entertainment")
+
+    /** Nama genre yang layak ditampilkan: tanpa label format dan tanpa kembaran. */
+    fun shown(names: List<String>): List<String> = names.map { it.trim() }.filter { it.isNotEmpty() && norm(it) !in HIDE }.distinctBy { norm(it) }
 
     /** Kunci grup: "genre", "demo", "tema", "konten". */
     fun group(list: List<KomikGenre>): Map<String, List<KomikGenre>> {

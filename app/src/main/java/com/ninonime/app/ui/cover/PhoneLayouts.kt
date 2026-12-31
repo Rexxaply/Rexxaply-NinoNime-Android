@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 
-/* Susunan rak Beranda khusus HP tegak, dipakai NinoNime dan Ninokuu. Tablet, HP miring, dan PC tetap memakai rak lamanya. Sampul selalu tampil utuh:
+/* Susunan rak Beranda khusus HP tegak, bergaya NinoNime (rak Ninokuu ada di ui/komik/PhoneKomikShelves.kt). Tablet, HP miring, dan PC tetap memakai rak lamanya. Sampul selalu tampil utuh:
    di kartu mendatar ia berdiri di atas versi buramnya, tidak dipotong. */
 
 /** HP tegak. Tablet (sisi terpendek 600 dp ke atas) dan HP miring tidak termasuk. */
@@ -68,34 +68,17 @@ private fun Line(text: String, modifier: Modifier = Modifier, color: Color = Nn.
 }
 
 // ---------------------------------------------------------------- Bento: satu poster besar + dua kartu mendatar bertumpuk
-@Composable
-private fun bentoWidth(): Dp = contentWidth() - 18.dp          // papan berikutnya mengintip di tepi
 private const val LEFT = .46f
-@Composable
-private fun bentoHeight(w: Dp = bentoWidth()): Dp = w * LEFT * 1.5f
+private fun bentoHeight(w: Dp): Dp = w * LEFT * 1.5f
 
-/** Papan berisi tiga judul; digeser ke samping untuk papan berikutnya, dan letak poster besarnya bergantian kiri dan kanan. */
+/** Satu papan: poster besar di kiri dan dua kartu mendatar di sebelahnya. */
 @Composable
-internal fun BentoShelf(tiles: List<Tile>, state: LazyListState, modifier: Modifier = Modifier) {
-    val w = bentoWidth()
-    val boards = tiles.chunked(3).let { l -> if (l.size > 1) l.filter { it.size == 3 } else l }
-    LazyRow(modifier, state, PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(GAP)) {
-        itemsIndexed(boards, key = { i, b -> "${b.first().key}_$i" }) { i, b ->
-            BentoBoard(b, w, flip = i % 2 == 1)
-        }
-    }
-}
-
-/** Satu papan: poster besar di kiri ([flip] = kanan) dan dua kartu mendatar di sebelahnya. */
-@Composable
-private fun BentoBoard(b: List<Tile>, w: Dp, flip: Boolean = false) = Row(Modifier.width(w).height(bentoHeight(w)), Arrangement.spacedBy(GAP)) {
-    val big: @Composable () -> Unit = { BigPoster(b[0], Modifier.width(w * LEFT).fillMaxHeight()) }
-    if (!flip) big()
+private fun BentoBoard(b: List<Tile>, w: Dp) = Row(Modifier.width(w).height(bentoHeight(w)), Arrangement.spacedBy(GAP)) {
+    BigPoster(b[0], Modifier.width(w * LEFT).fillMaxHeight())
     if (b.size > 1) Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(GAP)) {
         b.drop(1).forEach { t -> SideCard(t, Modifier.weight(1f).fillMaxWidth()) }
         if (b.size == 2) Box(Modifier.weight(1f))
     }
-    if (flip) big()
 }
 
 /** Satu papan tetap selebar layar untuk judul 1-3, lalu sisanya sebaris kartu ringkas yang digeser. */
@@ -133,7 +116,7 @@ private fun SideCard(t: Tile, modifier: Modifier) = Box(modifier.clip(Big).backg
 }
 
 @Composable
-internal fun BentoSkeleton(w: Dp = bentoWidth()) = Row(Modifier.width(w).height(bentoHeight(w)), Arrangement.spacedBy(GAP)) {
+private fun BentoSkeleton(w: Dp) = Row(Modifier.width(w).height(bentoHeight(w)), Arrangement.spacedBy(GAP)) {
     Box(Modifier.width(w * LEFT).fillMaxHeight().clip(Big).background(Nn.S1))
     Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(GAP)) { repeat(2) { Box(Modifier.weight(1f).fillMaxWidth().clip(Big).background(Nn.S1)) } }
 }
