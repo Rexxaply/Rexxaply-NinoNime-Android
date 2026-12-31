@@ -31,6 +31,8 @@ object SettingsRules {
         // daftar
         text("nk_fav_view", "grid", "list"), text("nk_fav_sort", "update", "read", "added", "az", "za"), Key("nk_home_src", Kind.TEXT) { Regex("[a-z0-9]{1,30}").matches(it) },
         flag("cari_grid"), flag("cat_grid"),
+        // chat
+        Key("chat_wall", Kind.TEXT) { v -> ChatWall.entries.any { it.id == v } },
     ).associateBy { it.name }
 
     /** Bentuk tulisan yang sama di semua perangkat; angka pecahan disimpan berbeda di HP dan PC. */

@@ -41,6 +41,7 @@ internal fun ChatTop(online: Int, onClose: () -> Unit) = Row(Modifier.fillMaxWid
             Text(if (online > 0) "$online online" else "Pesan disimpan 30 hari", fontSize = 12.5.sp, color = if (online > 0) Nn.Ok else Nn.Mu)
         }
     }
+    ChatLook()
     IconBtn("x", "Tutup chat", tint = Nn.Mu, onClick = onClose)
 }
 

@@ -42,7 +42,10 @@ import com.ninonime.app.data.DayItem
 import com.ninonime.app.data.MsgItem
 import com.ninonime.app.data.NewItem
 import com.ninonime.app.data.Sticker
+import com.ninonime.app.ui.common.ChatWallpaper
+import com.ninonime.app.ui.common.ChatWalls
 import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.desktop.platform.Idle
 import com.ninonime.desktop.social.ChatDraft
 import com.ninonime.desktop.social.ChatRoom
 import com.ninonime.desktop.social.Talk
@@ -72,6 +75,7 @@ internal fun rememberChatScroll(room: ChatRoom): ChatScroll { val list = remembe
 internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, online: Int, onClose: () -> Unit) {
     val nav = LocalNavigator.current; val clip = LocalClipboardManager.current; val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
+    remember { ChatWalls.load() }
     var tray by remember { mutableStateOf(false) }; var owner by remember { mutableStateOf<StickerOwner?>(null) }
     var detail by remember { mutableStateOf<String?>(null) }; var asking by remember { mutableStateOf<ChatMsg?>(null) }
     fun send(s: Sticker?) { scope.launch { if (draft.send(s)) { room.newFrom = null; room.poll(); scroll.toEnd() } } }
@@ -91,6 +95,8 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
         Column(Modifier.fillMaxSize()) {
             ChatTop(online, onClose)
             ChatPin()
+            // latarnya sampai ke balik baris yang sedang mengetik
+            Box(Modifier.weight(1f).fillMaxWidth()) { ChatWallpaper(ChatWalls.now, true, Modifier.matchParentSize(), awake = { Idle.awake() }); Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     room.loading -> Text("Memuat pesan…", Modifier.align(Alignment.Center), fontSize = 14.sp, color = Nn.Mu)
@@ -100,6 +106,7 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
                 }
             }
             TypingLine(Chat.typers)
+            } }
             ChatComposer(draft, focus, tray, { tray = it; if (!it) owner = null }, owner, { owner = it }, { detail = it }, intake, ::send)
         }
         DropHint(over)

@@ -39,6 +39,9 @@ import com.ninonime.desktop.ui.chat.BubbleDots
 import com.ninonime.desktop.ui.chat.BubbleEvents
 import com.ninonime.desktop.ui.chat.ChatContent
 import com.ninonime.desktop.ui.chat.Hint
+import com.ninonime.app.data.ChatWall
+import com.ninonime.app.ui.common.ChatWalls
+import com.ninonime.desktop.ui.chat.WallPicker
 import com.ninonime.desktop.ui.chat.accept
 import com.ninonime.desktop.ui.chat.bubbleFile
 import com.ninonime.desktop.ui.chat.lines
@@ -89,6 +92,19 @@ class TalkTest {
         }
         assertEquals(0f, chatWidth(1000f)); assertTrue(chatWidth(1920f) in 400f..470f)
         for (l in "fox") for (i in (if (l == 'f') 0 else 3)..27) assertNotNull(javaClass.getResource("/" + bubbleFile(l, i)), bubbleFile(l, i))
+    }
+
+    /** Latar chat: semua pilihan tergambar, dan yang diklik langsung terpasang. */
+    @Test fun latarChat() {
+        assertEquals(ChatWall.DOODLE, ChatWalls.now)
+        Screen("latar-pilihan", 380, 720) { Box(Modifier.fillMaxSize().padding(16.dp)) { WallPicker(ChatWalls.now, ChatWalls::pick) } }.run().use { s ->
+            s.shoot(); s.click(290f, 170f); assertEquals(ChatWall.LANTERN, ChatWalls.now); s.shoot("dipilih")
+        }
+        for (w in listOf(ChatWall.SAKURA, ChatWall.LANTERN, ChatWall.CITY, ChatWall.WAVE)) {
+            ChatWalls.pick(w); Talk.chat = true; val r = room(); val d = ChatDraft()
+            Screen("latar-${w.id}", 440, 860) { CompositionLocalProvider(LocalNavigator provides remember { Navigator() }) { ChatContent(r, d, rememberChatScroll(r), 14) {} } }.run(20).use { it.shoot(); if (w == ChatWall.SAKURA) it.click(372f, 24f).shoot("pilihan") }
+        }
+        ChatWalls.pick(ChatWall.DOODLE)
     }
 
     /** Mengarahkan tetikus ke ⋯ membuka menunya, dan pilihannya bisa diklik. */

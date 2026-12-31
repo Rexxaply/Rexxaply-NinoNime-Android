@@ -1,0 +1,84 @@
+package com.ninonime.desktop.ui.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import com.ninonime.app.data.ChatWall
+import com.ninonime.app.ui.common.ChatWallpaper
+import com.ninonime.app.ui.common.ChatWalls
+import com.ninonime.desktop.platform.Idle
+import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.ui.common.Ic
+import com.ninonime.desktop.ui.common.IconBtn
+import com.ninonime.desktop.ui.common.hovered
+import com.ninonime.desktop.ui.common.press
+
+/** Tombol pengaturan chat di kepala panel, dengan pilihan latarnya. */
+@Composable
+internal fun ChatLook() = Box {
+    var open by remember { mutableStateOf(false) }
+    IconBtn("palette", "Pengaturan chat", tint = if (open) Nn.Tx else Nn.Mu) { open = true }
+    if (open) Popup(Alignment.TopEnd, IntOffset(0, with(LocalDensity.current) { 48.dp.roundToPx() }), { open = false }, PopupProperties(focusable = true)) { WallPicker(ChatWalls.now, ChatWalls::pick) }
+}
+
+@Composable
+internal fun WallPicker(now: ChatWall, onPick: (ChatWall) -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.width(348.dp).heightIn(max = 620.dp).background(Nn.S2, shape).border(1.dp, Nn.Line, shape).verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Pengaturan chat", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Pilih latar chatmu. Hanya kamu yang melihatnya, dan ikut terpasang di HP dan PC.", Modifier.padding(top = 3.dp, bottom = 14.dp), fontSize = 12.5.sp, lineHeight = 18.sp, color = Nn.Mu)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ChatWall.entries.chunked(3).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { w -> Tile(w, w == now, Modifier.weight(1f)) { onPick(w) } } } }
+        }
+    }
+}
+
+@Composable
+private fun Tile(w: ChatWall, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }; val shape = RoundedCornerShape(13.dp)
+    Column(modifier.semantics { selected = on }.press(src, shape, onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(.68f).clip(shape)) {
+            // yang bergerak hanya diputar saat didekati atau sedang dipakai
+            ChatWallpaper(w, on || src.hovered(), Modifier.fillMaxSize(), view = 340f, awake = { Idle.awake() })
+            Box(Modifier.fillMaxSize().border(if (on) 2.5.dp else 1.dp, if (on) Nn.Red else if (src.hovered()) Nn.Mu else Nn.Line, shape))
+            if (w.moves) Text("Bergerak", Modifier.align(Alignment.BottomStart).padding(6.dp).background(Nn.Bg.copy(alpha = .7f), CircleShape).padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            if (on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(21.dp).background(Nn.Red, CircleShape), Alignment.Center) { Ic("check", "Dipakai", 13.dp, Color.White) }
+        }
+        Text(w.title, Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 2.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on || src.hovered()) Nn.Tx else Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

@@ -16,6 +16,7 @@ data/BotTrigger.kt
 data/Chat.kt
 data/ChatFlow.kt
 data/ChatPresence.kt
+data/ChatWall.kt
 data/ContentCategory.kt
 data/ColorPick.kt
 data/Cosmetics.kt
@@ -164,6 +165,7 @@ data/source/samehadaku/SamehadakuSource.kt
 data/source/samehadaku/SearchLogic.kt
 data/source/tap2play/Tap2PlayParser.kt
 data/source/tap2play/Tap2PlaySource.kt
+ui/common/ChatWallView.kt
 ui/common/ColorSurface.kt
 ui/common/GachaFlow.kt
 ui/common/GachaStage.kt

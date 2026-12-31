@@ -49,7 +49,7 @@ object Boot {
         RemoteConfig.init(context)
         Account.loadCached()
         States.ready()                                 // sebelum pekerjaan latar pertama
-        SettingsSync.onApplied = { Player.loadPrefs(); Reader.loadPrefs(); KomikLibrary.readPrefs(true); Comics.loadSource() }
+        SettingsSync.onApplied = { Player.loadPrefs(); Reader.loadPrefs(); KomikLibrary.readPrefs(true); Comics.loadSource(); com.ninonime.app.ui.common.ChatWalls.load() }
         scope.launch { SettingsSync.watch() }
         scope.launch { runCatching { RemoteConfig.refresh() } }
         scope.launch { ImageDisk.trim() }
