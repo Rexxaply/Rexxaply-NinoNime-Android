@@ -198,7 +198,7 @@ fun AnimatedVisibilityScope.BookPage(books: BookShelf, flight: BookFlight?, toHo
                 translationX = b.left; translationY = b.top; scaleX = s; scaleY = s
                 alpha = BookMotion.pageAlpha(k)
                 shape = BookClip(b.width / s, b.height / s, flight.radius.toPx() * (1f - k) / s); clip = true
-            }.drawWithContent {
+            }.background(PAPER).drawWithContent {          // halaman PC tidak punya latar sendiri
                 drawContent()
                 if (v.value < 1f && !soft()) drawRect(Color.Black.copy(alpha = .4f * (1f - v.value)))          // bayangan sampul di atas halamannya
             },
