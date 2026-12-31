@@ -172,7 +172,7 @@ internal fun HistorySearch(q: String, hint: String = "Cari di riwayat", onChange
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
-                Box(Modifier.weight(1f)) { if (q.isEmpty()) Text(hint, color = if (focused) Nn.Mu.copy(alpha = .45f) else Nn.Mu, fontSize = 15.sp, modifier = Modifier.padding(start = 2.dp)); inner() }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { if (q.isEmpty()) Text(hint, color = if (focused) Nn.Mu.copy(alpha = .45f) else Nn.Mu, fontSize = 15.sp, modifier = Modifier.padding(start = 2.dp)); inner() }
             }
         },
     )

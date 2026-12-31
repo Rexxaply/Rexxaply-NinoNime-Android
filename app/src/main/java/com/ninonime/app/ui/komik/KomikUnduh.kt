@@ -140,7 +140,7 @@ private fun UnduhBody(x: KomikDetail) {
                 ) {
                     Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(17.dp))
                     BasicTextField(q, { q = it }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 14.sp), cursorBrush = SolidColor(Nn.Gold), modifier = Modifier.fillMaxWidth(),
-                        decorationBox = { inner -> Box { if (q.isEmpty()) Text("Cari chapter, mis. 120", color = Nn.Mu, fontSize = 14.sp); inner() } })
+                        decorationBox = { inner -> com.ninonime.app.ui.common.FieldBox { if (q.isEmpty()) Text("Cari chapter, mis. 120", color = Nn.Mu, fontSize = 14.sp); inner() } })
                 }
                 Label("FORMAT", Modifier.padding(top = 18.dp, bottom = 8.dp))
                 Segmented(FORMATS, fmt) { fmt = it }
@@ -199,7 +199,7 @@ private fun NumBox(v: String, hint: String, modifier: Modifier, onChange: (Strin
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 11.dp)) {
         BasicTextField(v, { onChange(it.filter { c -> c.isDigit() || c == '.' }.take(7)) }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 14.sp), cursorBrush = SolidColor(Nn.Gold),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
-            decorationBox = { inner -> Box { if (v.isEmpty()) Text(hint, color = Nn.Mu, fontSize = 14.sp); inner() } })
+            decorationBox = { inner -> com.ninonime.app.ui.common.FieldBox { if (v.isEmpty()) Text(hint, color = Nn.Mu, fontSize = 14.sp); inner() } })
     }
 }
 

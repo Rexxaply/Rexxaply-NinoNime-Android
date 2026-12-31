@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.GachaDeck
 import com.ninonime.app.data.GachaLogic
 import com.ninonime.app.data.GachaMotion
 import com.ninonime.app.ui.player.PlayerHost
@@ -59,6 +60,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.ceil
 import kotlin.random.Random
 
 /** Yang ditulis di bawah sampul hasil gacha. [score] dan [synopsis] boleh kosong. */
@@ -81,8 +83,8 @@ class GachaState<T : Any> {
 private const val DRAW_MS = 14_000L
 
 /**
- * Gacha untuk yang bingung memilih: kartu "?" diguncang selagi judul-judul lewat di bawahnya, lalu berputar dan meletup menjadi sampul dengan
- * rating dan sinopsisnya. [draw] mengundi satu judul dan melengkapi keterangannya; kartunya terus mengacak sampai hasilnya siap. [pool] = judul
+ * Gacha untuk yang bingung memilih: lima kartu dikocok selagi judul-judul lewat di bawahnya, satu diambil acak dari kipasnya, maju ke
+ * tengah, lalu berputar dan meletup menjadi sampul dengan rating dan sinopsisnya. [draw] mengundi satu judul dan melengkapi keterangannya; kartunya terus mengacak sampai hasilnya siap. [pool] = judul
  * yang sudah dimuat, untuk nama yang lewat dan kartu samping. Gambarnya di [GachaStage]. Animasi HP dimatikan = langsung terbuka.
  */
 @Composable
@@ -95,17 +97,21 @@ fun <T : Any> GachaCard(
     val still = reduceMotion()
     val haptic = LocalHapticFeedback.current
     val clock = remember { mutableFloatStateOf(0f) }
-    val shownBefore = remember { state.phase == GachaState.Phase.SHOW }
-    var scene by remember { mutableStateOf(if (shownBefore) GachaScene.REVEAL else GachaScene.BACK) }
-    var at by remember { mutableFloatStateOf(if (shownBefore) -100f else 0f) }
-    // hasil undian yang kartunya belum terbuka: sampulnya sudah dimuat di balik kartu
-    var next by remember { mutableStateOf<T?>(null) }
-    var sides by remember { mutableStateOf<List<T>>(emptyList()) }
+    var hand by remember {
+        val open = state.phase == GachaState.Phase.SHOW
+        mutableStateOf(GachaHand(if (open) GachaScene.REVEAL else GachaScene.BACK, if (open) -100f else 0f, intArrayOf(0, 1, 2, 3, 4)))
+    }
+    var faces by remember { mutableStateOf<List<T?>>(List(GachaMotion.CARDS) { i -> state.pick.takeIf { i == GachaMotion.MID } }) }
     var fresh by remember { mutableStateOf(false) }       // dibuka selagi layar ini tampil, bukan sisa kunjungan sebelumnya
-    fun go(to: GachaScene) { at = if (still && to == GachaScene.REVEAL) -100f else clock.floatValue; scene = to }
     DisposableEffect(state) { onDispose { if (state.phase == GachaState.Phase.SPIN) { state.phase = GachaState.Phase.IDLE; state.pick = null } } }
-    // rak Beranda bisa saja belum terisi saat kartunya pertama tampil
-    LaunchedEffect(Unit) { while (sides.size < 4) { sides = pool().shuffled().take(4); delay(1_500) } }
+    // sampul kartu samping; rak Beranda bisa saja belum terisi saat kartunya pertama tampil
+    LaunchedEffect(Unit) {
+        while (faces.count { it == null } > 1) {
+            val more = pool().shuffled()
+            if (state.phase != GachaState.Phase.SPIN) faces = faces.mapIndexed { i, t -> t ?: more.getOrNull(i) }
+            delay(1_500)
+        }
+    }
     // jam animasi: penuh selama mengacak dan membuka, separuhnya saat menunggu, berhenti selagi halaman pemutar menutupi Beranda
     val live = !still && PlayerHost.mode != PlayerHost.Mode.FULL
     LaunchedEffect(live) {
@@ -113,7 +119,7 @@ fun <T : Any> GachaCard(
         val from = clock.floatValue; val start = withFrameNanos { it }
         while (true) {
             val now = from + (withFrameNanos { it } - start) / 1e9f
-            val busy = scene == GachaScene.SPIN || scene == GachaScene.CLOSE || scene == GachaScene.REVEAL && now - at < 3f
+            val busy = hand.scene == GachaScene.SPIN || hand.scene == GachaScene.PICK || hand.scene == GachaScene.REVEAL && now - hand.at < 3.5f
             if (busy || now - clock.floatValue >= .03f) clock.floatValue = now
         }
     }
@@ -125,31 +131,45 @@ fun <T : Any> GachaCard(
             val got = async {
                 try { withTimeoutOrNull(DRAW_MS) { draw(state.recent.toList()) } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             }
-            if (scene == GachaScene.REVEAL) { go(GachaScene.CLOSE); if (!still) delay((GACHA_CLOSE_S * 1000).toLong()) }
-            state.pick = null
-            val all = pool()
-            if (all.size >= 4) sides = all.shuffled().take(4)
-            val names = all.map { faceOf(it).title }
-            go(GachaScene.SPIN)
-            launch { next = got.await() }
+            val all = pool(); val names = all.map { faceOf(it).title }
+            val deck = GachaDeck(GachaDeck.gather(hand.to)) { Random.nextInt(it) }; val chosen = Random.nextInt(GachaMotion.CARDS)
+            hand = GachaHand(GachaScene.SPIN, clock.floatValue, hand.to, deck = deck, open = hand.scene == GachaScene.REVEAL)
+            launch {
+                // isinya baru diganti setelah semua kartunya tertutup
+                if (!still) delay((GachaMotion.GATHER * 1000).toLong() + 60)
+                state.pick = null
+                if (all.size >= GachaMotion.CARDS) faces = all.shuffled().take(GachaMotion.CARDS)
+                val hit = got.await()
+                if (hit != null) faces = faces.mapIndexed { i, t -> if (i == chosen) hit else t }
+            }
             var i = 0
             while (i < (if (still) 1 else GachaLogic.TURNS) || !got.isCompleted) {
                 state.name = GachaLogic.next(names, state.name) { Random.nextInt(it) }
-                if (!still) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 delay(if (still) 260L else GachaLogic.pace(i)); i++
             }
             val hit = got.await()
+            // kocokannya diselesaikan dulu sampai satu pertukaran penuh; kartu yang diambil selalu dari samping, bukan dari tengah
+            val past = (clock.floatValue - hand.at - GachaMotion.GATHER) / GachaMotion.STEP
+            val n = deck.side(ceil(past.coerceAtLeast(0f)).toInt(), chosen)
+            hand = hand.with(stop = n)
+            if (!still) delay(((n - past) * GachaMotion.STEP * 1000).toLong().coerceIn(0L, 6_000L))
+            val fan = deck.slots(n); val rest = GachaDeck.settle(fan, chosen)
             if (hit == null) {
-                go(GachaScene.BACK); state.name = ""; state.failed = true; state.phase = GachaState.Phase.IDLE
+                hand = GachaHand(GachaScene.BACK, clock.floatValue, rest); state.name = ""; state.failed = true; state.phase = GachaState.Phase.IDLE
                 return@launch
             }
-            next = hit; state.name = faceOf(hit).title; state.note(keyOf(hit))
-            go(GachaScene.REVEAL)
+            state.note(keyOf(hit))
+            if (!still) {
+                state.name = "Dapat satu!"
+                hand = GachaHand(GachaScene.PICK, clock.floatValue, rest, chosen, fan)
+                delay((GachaMotion.PICK * 1000).toLong())
+            }
+            hand = GachaHand(GachaScene.REVEAL, if (still) -100f else clock.floatValue, rest)
             if (!still) {
                 delay((GachaMotion.POP * 1000).toLong()); haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 delay(((GachaMotion.TEXT_AT - GachaMotion.POP) * 1000).toLong())
             }
-            fresh = !still; state.pick = hit; state.phase = GachaState.Phase.SHOW; next = null
+            fresh = !still; state.pick = hit; state.phase = GachaState.Phase.SHOW
         }
     }
 
@@ -161,7 +181,7 @@ fun <T : Any> GachaCard(
         val stage: @Composable (Modifier) -> Unit = { m ->
             val done = state.pick?.takeIf { state.phase == GachaState.Phase.SHOW }
             GachaStage(
-                scene, at, { clock.floatValue }, next ?: state.pick, sides, art, if (done != null) "Buka ${faceOf(done).title}" else "Kartu tertutup",
+                hand, { clock.floatValue }, faces, art, if (done != null) "Buka ${faceOf(done).title}" else "Kartu tertutup",
                 when { done != null -> ({ onOpen(done) }); state.phase == GachaState.Phase.IDLE -> ({ spin() }); else -> null }, m,
             )
         }

@@ -3,7 +3,7 @@ package com.ninonime.app.data
 /** Pengundian Gacha Beranda (murni, diuji jvm-tests). [roll] = angka acak 0 sampai sebelum batasnya. */
 object GachaLogic {
     /** Banyaknya nama yang lewat sebelum kartunya boleh dibuka. */
-    const val TURNS = 24
+    const val TURNS = 12
 
     /**
      * Satu judul acak. Yang belum pernah dibuka ([seen]) dan belum baru saja keluar ([recent]) didahulukan; kalau habis, yang pernah dibuka
@@ -20,6 +20,6 @@ object GachaLogic {
     fun next(names: List<String>, now: String, roll: (Int) -> Int): String =
         names.filter { it != now }.let { if (it.isEmpty()) now else it[roll(it.size)] }
 
-    /** Jeda antarnama: cepat di awal, melambat menjelang akhir. */
-    fun pace(i: Int): Long = if (i < 10) 75L else (75L + (i - 9) * 16L).coerceAtMost(240L)
+    /** Jeda antarnama: terbaca sejak awal, lalu melambat menjelang akhir. */
+    fun pace(i: Int): Long = if (i < 6) 120L else (120L + (i - 5) * 28L).coerceAtMost(260L)
 }

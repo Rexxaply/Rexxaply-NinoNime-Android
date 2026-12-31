@@ -143,7 +143,8 @@ internal fun SearchBox(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
-        Box(Modifier.weight(1f)) {
+        // rata tengah: tinggi baris tulisan bayangan dan ketikannya berbeda, jadi rata atas membuat ketikannya naik turun saat bayangannya hilang
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             val hintA by androidx.compose.animation.core.animateFloatAsState(if (value.isNotEmpty()) 0f else if (focused) 0.45f else 1f, androidx.compose.animation.core.tween(260), label = "hintA")
             if (hintA > 0.01f) com.ninonime.app.ui.common.TypingHint(typing, hint, typing = !focused && value.isEmpty(), androidx.compose.material3.LocalTextStyle.current.copy(color = Nn.Mu.copy(alpha = Nn.Mu.alpha * hintA), fontSize = 14.sp), Modifier.padding(start = 2.dp))
             BasicTextField(

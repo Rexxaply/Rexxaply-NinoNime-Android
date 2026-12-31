@@ -1472,7 +1472,7 @@ private fun ChapterSheet(chapters: List<com.ninonime.app.data.komik.KomikChapter
             androidx.compose.foundation.text.BasicTextField(
                 q, { q = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Nn.Tx, fontSize = 14.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Nn.Red),
                 modifier = Modifier.padding(vertical = 12.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
-                decorationBox = { inner -> Box { if (q.isEmpty()) Text("Cari nomor atau judul chapter…", color = Nn.Mu, fontSize = 14.sp); inner() } },
+                decorationBox = { inner -> com.ninonime.app.ui.common.FieldBox { if (q.isEmpty()) Text("Cari nomor atau judul chapter…", color = Nn.Mu, fontSize = 14.sp); inner() } },
             )
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
                 items(shown.size, key = { i -> "${shown[i].id}_$i" }) { i ->

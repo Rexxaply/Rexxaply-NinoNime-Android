@@ -158,7 +158,7 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
                     BasicTextField(
                         q, { q = it.take(8) }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 14.sp), cursorBrush = SolidColor(Nn.Gold),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
-                        decorationBox = { inner -> Box { if (q.isEmpty()) Text("Cari chapter…", color = Nn.Mu, fontSize = 14.sp); inner() } },
+                        decorationBox = { inner -> com.ninonime.app.ui.common.FieldBox { if (q.isEmpty()) Text("Cari chapter…", color = Nn.Mu, fontSize = 14.sp); inner() } },
                     )
                     if (q.isNotEmpty()) Icon(NnIcons.get("x", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable { q = "" })
                     Box(Modifier.width(1.dp).height(24.dp).background(Nn.Line))

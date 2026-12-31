@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -75,6 +76,10 @@ fun Modifier.dismissKeyboardOnTap(): Modifier = composed {
     pointerInput(Unit) { detectTapGestures(onTap = { dismiss() }) }
 }
 
+/** Wadah tulisan bayangan dan ketikan di kolom tanpa tinggi tetap: keduanya rata tengah dan wadahnya tidak ikut menciut saat bayangannya hilang. */
+@Composable
+internal fun FieldBox(content: @Composable () -> Unit) = Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) { content() }
+
 /** Kolom isian bergaya NinoNime: label kecil di atas, kotak gelap membulat, garis emas saat fokus. */
 @Composable
 fun NnField(
@@ -120,7 +125,7 @@ fun NnField(
                         Icon(NnIcons.get(leading, 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
                         Box(Modifier.size(10.dp))
                     }
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) if (typing.isEmpty()) Text(placeholder, style = style.copy(color = Nn.Mu.copy(alpha = .7f))) else TypingHint(typing, placeholder, typing = !focused, style.copy(color = Nn.Mu.copy(alpha = if (focused) .45f else .7f)), Modifier.padding(start = 2.dp))
                         inner()
                     }
