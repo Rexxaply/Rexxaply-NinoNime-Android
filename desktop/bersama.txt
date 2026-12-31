@@ -21,6 +21,7 @@ data/ColorPick.kt
 data/Cosmetics.kt
 data/Episodes.kt
 data/Exp.kt
+data/GenreArt.kt
 data/Giphy.kt
 data/GiphyRules.kt
 data/Leader.kt
@@ -71,7 +72,6 @@ data/download/DownloadPop.kt
 data/download/DownloadPopLogic.kt
 data/download/OfflineEpisodes.kt
 data/download/OfflineSubtitleMatch.kt
-data/komik/BookMotion.kt
 data/komik/ChapterFind.kt
 data/komik/KiryuuDirect.kt
 data/komik/KiryuuParser.kt
@@ -79,9 +79,11 @@ data/komik/KomikApi.kt
 data/komik/KomikBackup.kt
 data/komik/KomikDirect.kt
 data/komik/KomikFacts.kt
+data/komik/KomikHomeFeed.kt
 data/komik/KomikLast.kt
 data/komik/KomikLibrary.kt
 data/komik/KomikModels.kt
+data/komik/KomikPicks.kt
 data/komik/KomikProbe.kt
 data/komik/KomikReadMarks.kt
 data/komik/KomikReader.kt
@@ -162,7 +164,6 @@ data/source/tap2play/Tap2PlaySource.kt
 ui/common/ColorSurface.kt
 ui/download/DownloadParts.kt
 ui/download/DownloadPopCard.kt
-ui/komik/BookFlight.kt
 ui/player/PlayerExtrasLogic.kt
 ui/player/ServerNames.kt
 ui/player/SubtitleTracks.kt

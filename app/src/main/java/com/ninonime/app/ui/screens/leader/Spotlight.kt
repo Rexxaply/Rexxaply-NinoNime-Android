@@ -59,9 +59,9 @@ internal fun DrawScope.spotlight(t: Float) {
     }
 }
 
-/** Lampu [spotlight] yang bergerak dan permata gantung [hangings], memenuhi tempatnya: ujung kerucutnya tepat di tepi atas. */
+/** Lampu [spotlight] yang bergerak dan permata gantung [hangings], memenuhi tempatnya: ujung kerucutnya tepat di tepi atas. [gems] false = tanpa permata, untuk tempat yang bagian atasnya berisi tulisan. */
 @Composable
-internal fun Modifier.lamp(): Modifier {
+internal fun Modifier.lamp(gems: Boolean = true): Modifier {
     val tick = rememberFxTick(); val fxOn = LocalFxOn.current // satu jam efek bersama; dibaca hanya saat menggambar
-    return drawBehind { val t = fxTick(tick, fxOn) * 0.04f; spotlight(t); hangings(t) }
+    return drawBehind { val t = fxTick(tick, fxOn) * 0.04f; spotlight(t); if (gems) hangings(t) }
 }

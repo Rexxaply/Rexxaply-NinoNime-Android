@@ -48,13 +48,12 @@ import com.ninonime.app.data.Leader
 import com.ninonime.app.data.LeaderBoard
 import com.ninonime.app.data.LeaderPeriod
 import com.ninonime.app.data.Supa
+import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
 internal val Teal = Color(0xFF3DD6EE)
 internal val TealText = Color(0xFFA5F0FF)
-/** Latar kartu peringkat, warna yang sama dengan di HP. */
-internal val TealBack = Brush.linearGradient(listOf(Color(0xFF1C7184), Color(0xFF0D3A4C), Color(0xFF0A2231)))
 
 /** Emas, perak, perunggu. */
 internal fun medal(rank: Int) = when (rank) { 1 -> Color(0xFFF2B33D); 2 -> Color(0xFFC9D2E3); else -> Color(0xFFD9904A) }
@@ -101,7 +100,10 @@ internal fun PeriodSwitch(labels: List<String>, now: Int, each: Dp, modifier: Mo
     }
 }
 
-/** Mahkota juara 1, bentuk yang sama dengan di HP. */
+@Composable
+internal fun Verified(size: Int) = Box(Modifier.size(size.dp).background(Color(0xFF0A84FF), CircleShape), Alignment.Center) { Ic("check", "Terverifikasi", (size * .62f).dp, Color.White) }
+
+/** Mahkota, bentuk yang sama dengan di HP. */
 @Composable
 internal fun Crown(width: Dp, modifier: Modifier = Modifier) = Canvas(modifier.size(width, width * .78f)) {
     val w = size.width; val h = size.height

@@ -13,6 +13,7 @@ import com.ninonime.app.data.komik.KomikError
 import com.ninonime.app.data.komik.KomikFilterData
 import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.data.komik.KomikLibrary
+import com.ninonime.app.data.komik.KomikPageList
 import com.ninonime.app.data.komik.KomikReadMarks
 import com.ninonime.app.data.komik.KomikSourceConfig
 import com.ninonime.desktop.boot.Boot
@@ -67,11 +68,15 @@ object Comics {
     }
 
     // ---- daftar, disimpan supaya berpindah halaman tidak memuat ulang
-    private val lists = object : LinkedHashMap<ComicQuery, ComicList>(16, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<ComicQuery, ComicList>?) = size > 14 }
+    private val lists = object : LinkedHashMap<ComicQuery, ComicList>(16, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<ComicQuery, ComicList>?) = size > 20 }
     fun list(q: ComicQuery): ComicList {
         lists[q]?.let { if (!it.stale) return it }
         return (if (q.q.isBlank()) ComicList { p -> KomikApi.browse(q.src, "", q.type, q.status, q.sort, p, 24, q.genres) } else ComicSearch(q).list()).also { lists[q] = it }
     }
+
+    /** Rak tambahan Beranda ([KomikHomeFeed]), menurut kuncinya. */
+    private val extras = object : LinkedHashMap<String, ComicList>(16, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ComicList>?) = size > 24 }
+    fun extra(key: String, load: suspend (Int) -> KomikPageList): ComicList = extras[key]?.takeIf { !it.stale } ?: ComicList(load).also { extras[key] = it }
 
     val filters = mutableStateMapOf<String, KomikFilterData>()
     fun loadFilters(src: String) { if (src !in filters) Boot.scope.launch { runCatching { KomikApi.filters(src) }.onSuccess { filters[src] = it } } }
@@ -115,5 +120,5 @@ object Comics {
     private val infos = object : LinkedHashMap<String, Info>(16, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Info>?) = size > 14 }
     fun info(src: String, id: String, title: String = "", cover: String = "") = infos.getOrPut("$src|$id") { Info(src, id, title, cover) }
 
-    fun clear() { lists.clear(); infos.clear(); tab = ComicTab.HOME }
+    fun clear() { lists.clear(); extras.clear(); infos.clear(); tab = ComicTab.HOME }
 }

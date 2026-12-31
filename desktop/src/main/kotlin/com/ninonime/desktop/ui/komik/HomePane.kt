@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.runtime.Composable
@@ -21,9 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.komik.KomikHistItem
+import com.ninonime.app.data.komik.KomikHomeFeed
 import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.data.komik.KomikLibrary
-import com.ninonime.app.ui.komik.BookShelfHost
+import com.ninonime.app.data.komik.KomikPicks
 import com.ninonime.desktop.komik.ComicList
 import com.ninonime.desktop.komik.ComicQuery
 import com.ninonime.desktop.komik.ComicTab
@@ -38,7 +38,7 @@ import com.ninonime.desktop.ui.common.RowSkeleton
 import com.ninonime.desktop.ui.common.SectionTitle
 import com.ninonime.desktop.ui.leader.LeaderSection
 
-/** Beranda Ninokuu: lanjutan bacaan, rak terpopuler, lalu yang baru diperbarui menurut jenisnya. */
+/** Beranda Ninokuu: lanjutan bacaan, Top 10, lalu rak-raknya. Susunannya sama dengan di HP. */
 @Composable
 internal fun HomePane() {
     val nav = LocalNavigator.current
@@ -46,16 +46,21 @@ internal fun HomePane() {
     val popular = remember(src) { Comics.list(ComicQuery(src, sort = "popular")) }
     val fresh = remember(src) { Comics.list(ComicQuery(src)) }
     val kinds = remember(src) { Comics.types.drop(1).map { (id, name) -> Triple(id, name, Comics.list(ComicQuery(src, type = id))) } }
+    val filters = Comics.filters[src]
+    val last = com.ninonime.app.data.komik.readingRow(KomikLibrary.hist).firstOrNull()
+    val pool = remember(src) { Comics.extra("$src|populer") { KomikHomeFeed.pool(src) } }
+    val done = remember(src) { Comics.extra("$src|tamat") { p -> KomikHomeFeed.done(src, p) } }
+    val genre = remember(src, filters) { filters?.let { f -> KomikPicks.daily(f.genres.map { it.name }, KomikPicks.today(System.currentTimeMillis())) }?.let { g -> g to Comics.extra("$src|genre|$g") { p -> KomikHomeFeed.genre(src, g, p) } } }
+    val alike = remember(last?.src, last?.id) { last?.let { l -> l to Comics.extra("${l.src}|mirip|${l.id}") { KomikHomeFeed.similar(l.src, l.id) } } }
+    LaunchedEffect(pool, done, genre, alike) { Comics.loadFilters(src); listOfNotNull(pool, done, genre?.second, alike?.second).forEach { if (it.items == null) it.next() } }
     LaunchedEffect(src) { (listOf(popular, fresh) + kinds.map { it.third }).forEach { if (it.items == null) it.next() } }
-    BookShelfHost(ComicBooks) { HomeRows(com.ninonime.app.data.komik.readingRow(KomikLibrary.hist), popular, fresh, kinds, { nav.comic(it.src, it.id, it.title, it.cover) }, { nav.comic(it.src, it.id, it.title, it.cover) },
-        onBook = { c -> ComicBooks.asBook = true; ComicBooks.open(c.src, c.id) { nav.comic(c.src, c.id, c.title, c.cover); nav.current.visit() } },
-        onStart = { Reader.read(Comics.info(it.src, it.id, it.title, it.cover)) }) { Reader.read(Comics.info(it.src, it.id, it.title, it.cover)) } }
+    HomeRows(com.ninonime.app.data.komik.readingRow(KomikLibrary.hist), popular, fresh, kinds, { nav.comic(it.src, it.id, it.title, it.cover) }, { nav.comic(it.src, it.id, it.title, it.cover) }, HomeFeed(src, pool, done, genre, alike)) { Reader.read(Comics.info(it.src, it.id, it.title, it.cover)) }
 }
 
 @Composable
 internal fun HomeRows(
     reading: List<KomikHistItem>, popular: ComicList, fresh: ComicList, kinds: List<Triple<String, String, ComicList>>,
-    onOpen: (KomikItem) -> Unit, onOpenRead: (KomikHistItem) -> Unit, onBook: (KomikItem) -> Unit = onOpen, onStart: (KomikItem) -> Unit = {}, onRead: (KomikHistItem) -> Unit,
+    onOpen: (KomikItem) -> Unit, onOpenRead: (KomikHistItem) -> Unit, feed: HomeFeed? = null, onRead: (KomikHistItem) -> Unit,
 ) {
     val m = LocalMetrics.current
     val state = rememberLazyListState()
@@ -70,22 +75,17 @@ internal fun HomeRows(
             item("peringkat") { LeaderSection() }
             val error = fresh.error
             if (fresh.items == null && error != null && popular.items == null) item("galat") { Notice("${Comics.sourceName(Comics.query.src)} belum bisa dimuat", "$error Coba lagi, atau pilih sumber lain di kanan atas.", icon = "refresh", action = "Coba lagi") { popular.next(); fresh.next(); kinds.forEach { it.third.next() } } }
-            popular.items.let { l -> if (l == null) { if (popular.error == null) item("rak") { RowSkeleton("Paling banyak dibaca", m.posters, 2f / 3f) } } else if (l.isNotEmpty()) item("rak") { BookRow(l.take(14), onOpen) } }
-            item("baru") { ComicRow("New Update", "update", Color(0xFFFF8A4C), fresh, "", onOpen) }
-            items(kinds, { it.first }) { (id, name, list) -> ComicRow(name, "genre", when (id) { "manhwa" -> Color(0xFF60A5FA); "manhua" -> Color(0xFF4FD1C5); else -> Nn.RedT }, list, id, if (id == "manga") onBook else onOpen, onStart) }
+            popular.items.let { l -> if (l == null) { if (popular.error == null) item("rak") { RowSkeleton("Top 10 populer", m.posters, 2f / 3f) } } else if (l.isNotEmpty()) item("rak") { BookRow(l.take(KomikPicks.TOP), onOpen) } }
+            item("baru") { FreshList(fresh, onOpen) }
+            if (feed != null) item("terbaik") { BestRow(feed, onOpen) }
+            item("koleksi") { KindGrid(kinds, onOpen) }
+            if (feed != null) {
+                item("terbanyak") { MostList(feed, onOpen) }
+                feed.alike?.let { (last, list) -> item("mirip") { SimilarRow(last, list, onOpen) } }
+                item("tamat") { CoverRow("Sudah tamat", "end", Color(0xFF5DD39E), "Bisa dibaca sampai habis", feed.done.ready(), { find(status = "completed", sort = "popular") }, onOpen = onOpen) }
+                feed.genre?.let { (name, list) -> item("genre") { CoverRow("Genre hari ini: $name", "genre", Color(0xFFB9A2FF), "Berganti setiap hari", list.ready(), { find(genre = name) }, onOpen = onOpen) } }
+            }
         }
         VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
-    }
-}
-
-@Composable
-private fun ComicRow(title: String, icon: String, accent: Color, list: ComicList, type: String, onOpen: (KomikItem) -> Unit, onStart: (KomikItem) -> Unit = {}) {
-    val m = LocalMetrics.current
-    val items = list.items
-    if (items == null) { if (list.error == null) RowSkeleton(title, m.posters, 2f / 3f); return }
-    if (items.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(title, icon, accent) { Comics.query = Comics.query.copy(q = "", type = type, sort = "update", genres = emptyList()); Comics.tab = ComicTab.FIND }
-        if (type == "manga" && items.size >= 3) MangaRack(items, onOpen, onStart) else DragRow(title, items, m.posters, { it.src + it.id }) { c, _ -> ComicCard(c, m.posters.width) { onOpen(c) } }
     }
 }

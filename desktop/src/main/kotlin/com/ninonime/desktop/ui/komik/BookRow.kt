@@ -43,17 +43,17 @@ import com.ninonime.desktop.ui.common.SectionTitle
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
-/** Yang paling banyak dibaca, dijajarkan seperti buku di rak: sampulnya utuh, tepi halamannya terlihat di kanan, dan bukunya terangkat saat disorot. */
+/** Sepuluh yang paling populer, dijajarkan seperti buku di rak: sampulnya utuh, tepi halamannya terlihat di kanan, dan bukunya terangkat saat disorot. */
 @Composable
 internal fun BookRow(items: List<KomikItem>, onOpen: (KomikItem) -> Unit) {
     val m = LocalMetrics.current
     val fit = Fit(if (m.compact) 2 else (m.posters.count - 2).coerceIn(3, 7), 0f).let { val room = m.content - 2 * m.pad; Fit(it.count, (room - m.gap * (it.count - 1)) / it.count) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Paling banyak dibaca", "hot", Nn.Gold) { Comics.query = Comics.query.copy(q = "", type = "", sort = "popular", genres = emptyList()); Comics.tab = ComicTab.FIND }
+        SectionTitle("Top 10 populer", "hot", Nn.Gold) { Comics.query = Comics.query.copy(q = "", type = "", sort = "popular", genres = emptyList()); Comics.tab = ComicTab.FIND }
         Box {
             // papan raknya
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = (m.pad * .6f).dp).height(10.dp).background(Brush.verticalGradient(listOf(Color(0xFF344159), Nn.S2)), RoundedCornerShape(4.dp)))
-            DragRow("Paling banyak dibaca", items, fit, { it.src + it.id }, Modifier.padding(bottom = 9.dp)) { c, i -> Book(c, i + 1, fit.width) { onOpen(c) } }
+            DragRow("Top 10 populer", items, fit, { it.src + it.id }, Modifier.padding(bottom = 9.dp)) { c, i -> Book(c, i + 1, fit.width) { onOpen(c) } }
         }
     }
 }

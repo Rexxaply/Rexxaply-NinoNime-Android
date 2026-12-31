@@ -33,8 +33,8 @@ import com.ninonime.app.ui.theme.Nn
 
 internal val TEAL = Color(0xFF3DD6EE)
 internal val TEAL_TX = Color(0xFFA5F0FF)
-/** Latar biru kartu peringkat (halaman penuh dan kartu Beranda). */
-internal val TEAL_BACK = Brush.linearGradient(listOf(Color(0xFF1C7184), Color(0xFF0D3A4C), Color(0xFF0A2231)))
+/** Rasio aset nameplate (448×84). */
+internal const val PLATE_ASPECT = 448f / 84f
 /** Emas, perak, perunggu. */
 internal fun medalOf(rank: Int) = when (rank) { 1 -> Color(0xFFF2B33D); 2 -> Color(0xFFC9D2E3); else -> Color(0xFFE39A55) }
 

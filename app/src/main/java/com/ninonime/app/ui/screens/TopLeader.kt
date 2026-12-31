@@ -42,10 +42,6 @@ import com.ninonime.app.ui.screens.leader.PLATE_ASPECT
 import com.ninonime.app.ui.screens.leader.RankChip
 import com.ninonime.app.ui.theme.Nn
 
-private val GOLD = Color(0xFFF2B33D)
-private val SILVER = Color(0xFFC9D2E3)
-private val BRONZE = Color(0xFFCD7F32)
-private fun medal(rank: Int) = when (rank) { 1 -> GOLD; 2 -> SILVER; else -> BRONZE }
 /** Ringkas untuk kartu Beranda (halaman Peringkat memakai [fmtExp] lengkap): di bawah 1 juta tetap utuh (285.000), mulai 1 juta per jutaan satu desimal (1,1jt, 12,3jt; 100jt+ tanpa desimal). Dipotong, bukan dibulatkan. */
 internal fun fmtExpShort(v: Long): String {
     if (v < 1_000_000L) return fmtExp(v)
@@ -99,20 +95,6 @@ internal fun CrownIcon(width: Dp, modifier: Modifier = Modifier) {
             drawCircle(c, w * .055f, Offset(w * x, h * y)); drawCircle(Color.White.copy(alpha = .6f), w * .02f, Offset(w * x - w * .015f, h * y - h * .02f))
         }
         drawCircle(Color(0xFF5DD39E), w * .06f, Offset(w * .5f, h * .66f))
-    }
-}
-
-@Composable
-internal fun RankBadge(rank: Int, modifier: Modifier = Modifier, size: Dp = 22.dp) {
-    // angka di tengah lingkaran: tanpa padding font bawaan supaya tidak turun
-    Box(modifier.size(size).clip(CircleShape).background(medal(rank)).border(1.5.dp, Nn.S1, CircleShape), contentAlignment = Alignment.Center) {
-        Text(
-            "$rank", color = Color(0xFF0B1018), fontSize = (size.value * .55f).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
-            style = androidx.compose.ui.text.TextStyle(
-                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
-                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both),
-            ),
-        )
     }
 }
 

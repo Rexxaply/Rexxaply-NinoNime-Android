@@ -50,7 +50,7 @@ object GenreArt {
         "Historical" to listOf("History"), "Sports" to listOf("Sport"), "Supernatural" to listOf("Supranatural"), "Game" to listOf("Games", "Video Games"),
     )
 
-    /** Genre milik sumber ([list]) untuk satu nama di [COMIC]; null = sumber itu tidak punya genrenya. */
+    /** Genre milik sumber ([list]) untuk satu nama di [COMIC] atau tulisan di Info komik ("School" = "School Life"); null = sumber itu tidak punya genrenya. */
     fun <T> find(list: List<T>, label: String, name: (T) -> String): T? =
-        (listOf(label) + SAME[label].orEmpty()).firstNotNullOfOrNull { l -> list.firstOrNull { flat(name(it)) == flat(l) } }
+        (listOf(label) + SAME.map { (k, v) -> v + k }.firstOrNull { g -> g.any { flat(it) == flat(label) } }.orEmpty()).firstNotNullOfOrNull { l -> list.firstOrNull { flat(name(it)) == flat(l) } }
 }

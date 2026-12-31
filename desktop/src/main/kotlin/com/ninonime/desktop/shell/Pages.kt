@@ -14,13 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.ninonime.app.ui.komik.BookPage
-import com.ninonime.desktop.komik.ComicTab
-import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.ui.account.AccountScreen
@@ -32,11 +28,8 @@ import com.ninonime.desktop.ui.detail.DetailScreen
 import com.ninonime.desktop.ui.drama.DramaScreen
 import com.ninonime.desktop.ui.favorites.FavoritesScreen
 import com.ninonime.desktop.ui.home.HomeScreen
-import com.ninonime.desktop.ui.komik.ComicBooks
 import com.ninonime.desktop.ui.komik.ComicScreen
 import com.ninonime.desktop.ui.komik.ComicsScreen
-import com.ninonime.desktop.ui.komik.bookMove
-import com.ninonime.desktop.ui.komik.visit
 import com.ninonime.desktop.ui.leader.LeaderScreen
 import com.ninonime.desktop.ui.link.PhoneScreen
 import com.ninonime.desktop.ui.schedule.ScheduleScreen
@@ -58,16 +51,14 @@ fun Pages(nav: Navigator) {
     val depth = nav.stack.size
     AnimatedContent(nav.current to depth, Modifier.fillMaxSize(), contentKey = { it.first.key() }, transitionSpec = {
         val deeper = targetState.second - initialState.second
-        bookMove(initialState.first, targetState.first, deeper > 0) ?: when {
+        when {
             deeper > 0 -> (fadeIn(tween(260, 40)) + scaleIn(tween(420, easing = Ease), .965f)) togetherWith (fadeOut(tween(160)) + scaleOut(tween(300), 1.03f))
             deeper < 0 -> (fadeIn(tween(240, 40)) + scaleIn(tween(380, easing = Ease), 1.03f)) togetherWith (fadeOut(tween(150)) + scaleOut(tween(280), .97f))
             else -> (fadeIn(tween(260, 50)) + slideInVertically(tween(420, easing = Ease)) { it / 18 }) togetherWith fadeOut(tween(120))
         }
     }) { (route, _) ->
         holder.SaveableStateProvider(route.key()) {
-            // komik dari rak Manga membuka dan menutup seperti buku; halaman lain tampil biasa
-            val book = remember(route) { ComicBooks.of(route.visit()) }
-            BookPage(ComicBooks, book, { nav.current == Route.Comics && Comics.tab == ComicTab.HOME }) { PageRoom(route) {
+            PageRoom(route) {
                 when (route) {
                     Route.Home -> HomeScreen()
                     Route.Search -> SearchScreen()
@@ -84,7 +75,7 @@ fun Pages(nav: Navigator) {
                     is Route.Detail -> DetailScreen(route.anime, route.fromComic)
                     is Route.Browse -> if (route.kind == "drama") DramaScreen() else BrowseScreen(route)
                 }
-            } }
+            }
         }
     }
 }

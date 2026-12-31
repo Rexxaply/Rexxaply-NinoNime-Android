@@ -169,7 +169,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
                 }
             }
             // papan peringkat di bawah Lanjut baca, sama dengan Beranda NinoNime (di bawah Terakhir Ditonton)
-            item("peringkat") { Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.leader.TopLeaderSection(glow = false) } }
+            item("peringkat") { Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.leader.TopLeaderSection() } }
             item("top10") {
                 Column {
                     SectionTitle("Top 10 populer", Modifier.padding(top = 20.dp))

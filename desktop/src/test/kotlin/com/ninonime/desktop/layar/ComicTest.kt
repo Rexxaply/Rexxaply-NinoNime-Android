@@ -35,8 +35,7 @@ import com.ninonime.desktop.ui.komik.ComicPage
 import com.ninonime.desktop.ui.komik.FindResults
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.shell.Pages
-import com.ninonime.desktop.ui.komik.ComicBooks
-import com.ninonime.desktop.ui.komik.visit
+import com.ninonime.desktop.ui.komik.HomeFeed
 import com.ninonime.desktop.ui.komik.HomeRows
 import com.ninonime.desktop.ui.komik.PastList
 import com.ninonime.desktop.ui.komik.ShelfGrid
@@ -65,38 +64,34 @@ class ComicTest {
         CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { ComicPage { body() } } } }
     }.run()
 
+    private val feed = HomeFeed("kiryuu", ComicSample.list(ComicSample.pool), ComicSample.list(ComicSample.pool.shuffled(kotlin.random.Random(5))), "Fantasy" to ComicSample.list(ComicSample.pool.shuffled(kotlin.random.Random(6))), ComicSample.hist[0] to ComicSample.list(ComicSample.pool.shuffled(kotlin.random.Random(7))))
     @Composable private fun home() = HomeRows(ComicSample.hist, remember { ComicSample.list() }, remember { ComicSample.list(ComicSample.items.shuffled(kotlin.random.Random(3))) },
-        remember { Comics.types.drop(1).map { (id, n) -> Triple(id, n, ComicSample.list(ComicSample.items.filter { it.type == id })) } }, {}, {}) {}
+        remember { Comics.types.drop(1).map { (id, n) -> Triple(id, n, ComicSample.list(ComicSample.items.filter { it.type == id })) } }, {}, {}, feed) {}
 
     @Test fun beranda() {
-        screen("komik-1440", 1440, 900, ComicTab.HOME) { home() }.use { it.shoot(); it.point(600f, 560f).shoot("sorot"); it.scroll(9f).shoot("gulir"); it.scroll(14f).shoot("manga") }
-        screen("komik-1920", 1920, 1000, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(28f).shoot("manga") }
-        screen("komik-420", 420, 760, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(34f).shoot("manga") }
+        screen("komik-1440", 1440, 900, ComicTab.HOME) { home() }.use { it.shoot(); it.point(600f, 560f).shoot("sorot"); it.scroll(9f).shoot("gulir"); for (i in 1..5) it.scroll(9f).shoot("$i") }
+        screen("komik-1920", 1920, 1000, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(22f).shoot("1"); it.scroll(14f).shoot("2") }
+        screen("komik-420", 420, 760, ComicTab.HOME) { home() }.use { it.shoot(); for (i in 1..7) it.scroll(9f).shoot("$i") }
     }
 
-    /** Lewat halaman yang sebenarnya: komik dari rak Manga membuka seperti buku, dan Kembali menutupnya di Beranda Ninokuu. */
-    @Test fun bukuMembukaDanMenutup() {
+    /** Lewat halaman yang sebenarnya: komik dari Beranda terbuka di halaman Info, dan Kembali pulang ke Beranda Ninokuu. */
+    @Test fun bukaDanKembali() {
         Comics.clear()
         val src = Comics.query.src
         (listOf(ComicQuery(src, sort = "popular"), ComicQuery(src)) + listOf("manhwa", "manhua").map { ComicQuery(src, type = it) }).forEach { Comics.list(it).items = emptyList() }
         Comics.list(ComicQuery(src, type = "manga")).items = ComicSample.items.filter { it.type == "manga" }
+        // rak tambahannya tidak meminta apa pun ke internet selama diuji
+        Comics.filters[src] = com.ninonime.app.data.komik.KomikFilterData(emptyList(), emptyList(), 0)
+        for (k in listOf("populer", "tamat")) Comics.extra("$src|$k") { KomikPageList(emptyList(), false) }.items = emptyList()
         val c = ComicSample.items[3]
         Comics.info(c.src, c.id, c.title, c.cover).detail = ComicSample.detail
         val nav = Navigator().apply { comics(ComicTab.HOME) }
-        Screen("komik-buku", 1440, 900) { CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { Pages(nav) } } }.run(20).use {
+        Screen("komik-buka", 1440, 900) { CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { Pages(nav) } } }.run(20).use {
             it.shoot()
-            ComicBooks.asBook = true; ComicBooks.open(c.src, c.id) { nav.comic(c.src, c.id, c.title, c.cover); nav.current.visit() }
-            assertTrue(ComicBooks.of(nav.current.visit()) != null, "sampulnya tidak ditemukan di rak")
-            for (i in 1..4) it.run(1).shoot("buka-$i")
-            it.run(10).shoot("info")
-            nav.back(); assertEquals(Route.Comics, nav.current)
-            for (i in 1..4) it.run(1).shoot("tutup-$i")
-            it.run(10).shoot("pulang")
-            // rak lain: berpindah seperti biasa, tanpa buku
-            ComicBooks.open(c.src, c.id) { nav.comic(c.src, c.id, c.title, c.cover); nav.current.visit() }
-            assertTrue(nav.current is Route.Comic); assertEquals(null, ComicBooks.of(nav.current.visit())); it.run(10).shoot("biasa")
+            nav.comic(c.src, c.id, c.title, c.cover); assertTrue(nav.current is Route.Comic); it.run(10).shoot("info")
+            nav.back(); assertEquals(Route.Comics, nav.current); it.run(10).shoot("pulang")
         }
-        Comics.clear()
+        Comics.clear(); Comics.filters.remove(src)
     }
 
     @Test fun jelajahKoleksiRiwayat() {
