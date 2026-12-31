@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.EpSummary
+import com.ninonime.app.data.HomeStore
 import com.ninonime.app.data.SoonLogic
 import com.ninonime.app.data.SoonStore
 import com.ninonime.app.data.fmtScore
@@ -52,8 +53,8 @@ import com.ninonime.app.ui.cover.PosterImage
 import com.ninonime.app.ui.cover.SoftCover
 import com.ninonime.app.ui.cover.SpotlightShelf
 import com.ninonime.app.ui.cover.SpotlightSkeleton
-import com.ninonime.app.ui.cover.StripShelf
-import com.ninonime.app.ui.cover.StripSkeleton
+import com.ninonime.app.ui.cover.StageShelf
+import com.ninonime.app.ui.cover.StageSkeleton
 import com.ninonime.app.ui.cover.Tile
 import com.ninonime.app.ui.cover.marathon
 import com.ninonime.app.ui.cover.uprightCover
@@ -61,7 +62,7 @@ import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
-/** Rak Beranda NinoNime yang punya susunan sendiri di HP: Anime = strip ringkas, Donghua = Bento + strip, Movie = Spotlight, Tamat = daftar bernomor. */
+/** Rak Beranda NinoNime yang punya susunan sendiri di HP: Anime = panggung satu poster besar, Donghua = Bento + strip, Movie = Spotlight, Tamat = daftar bernomor. */
 internal val PHONE_SHELVES = setOf("anime", "donghua", "movie", "end")
 
 /** "Ep 12 · ★ 8,1"; Movie: "2026 · ★ 8,1". */
@@ -98,7 +99,7 @@ internal fun PhoneShelf(kind: String, list: List<Anime>, eps: Map<Int, EpSummary
         "donghua" -> BentoStripShelf(tiles, state, wide)
         "movie" -> SpotlightShelf(tiles, state, "Tonton", "Film pilihan", wide)
         "end" -> NumberedShelf(tiles)
-        else -> StripShelf(tiles, state, wide)
+        else -> StageShelf(tiles, HomeStore.shelfPage[kind] ?: 0, { HomeStore.shelfPage[kind] = it }, wide)
     }
 }
 
@@ -107,7 +108,7 @@ internal fun PhoneShelfSkeleton(kind: String) = when (kind) {
     "donghua" -> BentoStripSkeleton()
     "movie" -> SpotlightSkeleton()
     "end" -> NumberedSkeleton()
-    else -> StripSkeleton()
+    else -> StageSkeleton()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

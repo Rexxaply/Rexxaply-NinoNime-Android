@@ -1,6 +1,10 @@
 package com.ninonime.app.ui.cover
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,18 +22,34 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 /* Susunan rak Beranda khusus HP tegak, bergaya NinoNime (rak Ninokuu ada di ui/komik/PhoneKomikShelves.kt). Tablet, HP miring, dan PC tetap memakai rak lamanya. Sampul selalu tampil utuh:
    di kartu mendatar ia berdiri di atas versi buramnya, tidak dipotong. */
@@ -85,11 +107,11 @@ private fun BentoBoard(b: List<Tile>, w: Dp) = Row(Modifier.width(w).height(bent
 @Composable
 internal fun BentoStripShelf(tiles: List<Tile>, state: LazyListState, rowModifier: Modifier = Modifier) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     BentoBoard(tiles.take(3), contentWidth())
-    if (tiles.size > 3) StripShelf(tiles.drop(3), state, rowModifier, rows = 1)
+    if (tiles.size > 3) StripShelf(tiles.drop(3), state, rowModifier)
 }
 
 @Composable
-internal fun BentoStripSkeleton() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { BentoSkeleton(contentWidth()); StripSkeleton(1) }
+internal fun BentoStripSkeleton() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { BentoSkeleton(contentWidth()); StripSkeleton() }
 
 @Composable
 private fun BigPoster(t: Tile, modifier: Modifier) = Box(modifier.clip(Big).background(Nn.S2).clickable(onClick = t.onOpen)) {
@@ -121,24 +143,108 @@ private fun BentoSkeleton(w: Dp) = Row(Modifier.width(w).height(bentoHeight(w)),
     Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(GAP)) { repeat(2) { Box(Modifier.weight(1f).fillMaxWidth().clip(Big).background(Nn.S1)) } }
 }
 
-// ---------------------------------------------------------------- Strip ringkas: kartu tipis (bawaan dua baris) yang digeser bersama
+// ---------------------------------------------------------------- Panggung (Anime): satu poster besar, berikutnya mengintip lebih kecil
+private const val SMALL = .8f          // besar poster yang belum mendapat giliran
+private val STAGE_GAP = 12.dp
+private val Poster = RoundedCornerShape(16.dp)
+private val STAGE_GLIDE = tween<Float>(260, easing = CubicBezierEasing(.32f, .72f, 0f, 1f))
+/** Cahaya sampul melebur ke latar halaman di atas dan bawahnya. */
+private val STAGE_MELT = Brush.verticalGradient(0f to Nn.Bg, .22f to Nn.Bg.copy(alpha = .25f), .6f to Nn.Bg.copy(alpha = .4f), 1f to Nn.Bg)
+@Composable
+private fun posterWidth(): Dp = (contentWidth() * .62f).coerceAtMost(260.dp)
+
+/** Poster di depan memenuhi panggung; sampulnya sengaja bersih, keterangannya di bawah dan berganti mengikuti geseran. [start] dan [onPage] = poster terakhir di depan. */
+@Composable
+internal fun StageShelf(tiles: List<Tile>, start: Int, onPage: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val pager = rememberPagerState(start.coerceIn(tiles.indices)) { tiles.size }
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { onPage(it) } }
+    val scope = rememberCoroutineScope()
+    val w = posterWidth()
+    // jarak poster [p] dari depan: 0 = di depan, 1 = tepat di sebelah kanannya
+    fun far(p: Int) = (p - pager.currentPage) - pager.currentPageOffsetFraction
+    Box(modifier) {
+        for (p in (pager.currentPage - 1)..(pager.currentPage + 1)) if (p in tiles.indices) key(tiles[p].key) {
+            tiles[p].soft(Modifier.matchParentSize().graphicsLayer { alpha = (1f - abs(far(p))).coerceIn(0f, 1f) })
+        }
+        Box(Modifier.matchParentSize().background(STAGE_MELT))
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            HorizontalPager(
+                pager, Modifier.fillMaxWidth().padding(top = 10.dp), pageSize = PageSize.Fixed(w), pageSpacing = STAGE_GAP, beyondViewportPageCount = 1,
+                contentPadding = PaddingValues(start = 20.dp, end = (contentWidth() + 20.dp - w).coerceAtLeast(0.dp)),
+                flingBehavior = PagerDefaults.flingBehavior(pager, PagerSnapDistance.atMost(4)), key = { "${tiles.getOrNull(it)?.key}_$it" },
+            ) { p ->
+                val t = tiles[p]
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(COVER_RATIO).graphicsLayer {
+                        val d = far(p)
+                        val k = 1f - (1f - SMALL) * d.coerceIn(0f, 1f)
+                        scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 1f)
+                        if (d > 1f) translationX = -(d - 1f) * (1f - SMALL) * size.width          // jarak antar poster kecil tetap rapat
+                    }.clip(Poster).background(Nn.S2).border(1.dp, Color(0x1FFFFFFF), Poster).clickable {
+                        // yang masih kecil maju ke depan dulu, supaya sampulnya terbang ke Info dari ukuran penuh
+                        if (p == pager.currentPage) t.onOpen() else scope.launch { pager.animateScrollToPage(p, animationSpec = STAGE_GLIDE); t.onOpen() }
+                    },
+                ) {
+                    t.art(Modifier.fillMaxSize())
+                    // yang di depan sudah punya keterangan di bawahnya
+                    Box(Modifier.align(Alignment.TopStart).padding(9.dp).graphicsLayer { alpha = far(p).coerceIn(0f, 1f) }) { t.badge(Modifier) }
+                }
+            }
+            val t = tiles[pager.currentPage.coerceIn(tiles.indices)]
+            Row(
+                Modifier.fillMaxWidth().padding(start = 22.dp, end = 20.dp, bottom = 6.dp).graphicsLayer { alpha = (1f - 2f * abs(pager.currentPageOffsetFraction)).coerceIn(0f, 1f) },
+                Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    StageText(" ", " ", " ", 2)          // tinggi tetap: halaman tidak naik turun saat judulnya satu atau dua baris
+                    StageText(t.title, t.line, t.genres, 1)
+                }
+                Box(Modifier.size(50.dp).clip(CircleShape).background(Color.White).clickable(onClick = t.onPlay).semantics { contentDescription = "Tonton ${t.title}" }, Alignment.Center) { PlayMark() }
+            }
+        }
+    }
+}
+
+/** Segitiga putar yang terisi, sudutnya membulat. */
+@Composable
+private fun PlayMark() = Canvas(Modifier.padding(start = 3.dp).size(15.dp, 17.dp)) {
+    val p = Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2); lineTo(0f, size.height); close() }
+    drawPath(p, Nn.Bg); drawPath(p, Nn.Bg, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
+}
+
+@Composable
+private fun StageText(title: String, line: String, genres: String, lines: Int) = Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Text(title, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, minLines = lines, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (line.isNotEmpty()) Text(line, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (genres.isNotEmpty()) Text(genres, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+internal fun StageSkeleton() = Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(14.dp)) {
+    val w = posterWidth()
+    Row(Modifier.fillMaxWidth().clipToBounds(), Arrangement.spacedBy(STAGE_GAP), Alignment.Bottom) {
+        Box(Modifier.width(w).aspectRatio(COVER_RATIO).clip(Poster).background(Nn.S1))
+        Box(Modifier.width(contentWidth() - w - STAGE_GAP).height(w * 1.5f * SMALL).clip(Poster).background(Nn.S1))
+    }
+    Box(Modifier.padding(bottom = 6.dp)) { StageText(" ", " ", " ", 2) }
+}
+
+// ---------------------------------------------------------------- Strip ringkas: sebaris kartu tipis yang digeser
 private val STRIP_H = 90.dp
 @Composable
 private fun stripWidth(): Dp = (contentWidth() * .84f).coerceAtMost(320.dp)
 
 @Composable
-internal fun StripShelf(tiles: List<Tile>, state: LazyListState, modifier: Modifier = Modifier, rows: Int = 2) {
+private fun StripShelf(tiles: List<Tile>, state: LazyListState, modifier: Modifier) {
     val w = stripWidth()
     LazyRow(modifier, state, PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(GAP)) {
-        itemsIndexed(tiles.chunked(rows), key = { i, c -> "${c.first().key}_$i" }) { _, c ->
-            Column(Modifier.width(w), Arrangement.spacedBy(GAP)) { c.forEach { StripCard(it) } }
-        }
+        itemsIndexed(tiles, key = { i, t -> "${t.key}_$i" }) { _, t -> StripCard(t, Modifier.width(w)) }
     }
 }
 
 @Composable
-private fun StripCard(t: Tile) = Row(
-    Modifier.fillMaxWidth().height(STRIP_H).clip(RoundedCornerShape(14.dp)).background(Nn.S1).clickable(onClick = t.onOpen).padding(7.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically,
+private fun StripCard(t: Tile, modifier: Modifier) = Row(
+    modifier.height(STRIP_H).clip(RoundedCornerShape(14.dp)).background(Nn.S1).clickable(onClick = t.onOpen).padding(7.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically,
 ) {
     t.art(Modifier.fillMaxHeight().aspectRatio(COVER_RATIO).clip(RoundedCornerShape(9.dp)).background(Nn.S2))
     Column(Modifier.weight(1f).padding(end = 6.dp), Arrangement.spacedBy(3.dp)) {
@@ -149,7 +255,7 @@ private fun StripCard(t: Tile) = Row(
 }
 
 @Composable
-internal fun StripSkeleton(rows: Int = 2) = Column(Modifier.width(stripWidth()), Arrangement.spacedBy(GAP)) { repeat(rows) { Box(Modifier.fillMaxWidth().height(STRIP_H).clip(RoundedCornerShape(14.dp)).background(Nn.S1)) } }
+private fun StripSkeleton() = Box(Modifier.width(stripWidth()).height(STRIP_H).clip(RoundedCornerShape(14.dp)).background(Nn.S1))
 
 // ---------------------------------------------------------------- Spotlight: satu kartu lebar bertombol, tiga sampul kecil di bawahnya
 @Composable
