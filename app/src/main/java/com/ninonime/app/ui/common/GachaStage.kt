@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ninonime.app.data.GachaDeck
 import com.ninonime.app.data.GachaMotion
-import com.ninonime.app.ui.theme.Nn
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -150,7 +149,7 @@ private fun <T : Any> StageCard(id: Int, hand: GachaHand, clock: () -> Float, it
         }
         if (item != null) Box(Modifier.fillMaxSize().graphicsLayer { val d = hand.pose(id, clock()).turn; rotationY = d - 180f; cameraDistance = 14f * density; alpha = if (GachaMotion.front(d)) 1f else 0f }) {
             Box(
-                Modifier.fillMaxSize().clip(CardShape).background(Nn.S2)
+                Modifier.fillMaxSize().clip(CardShape).background(Color(0xFF1C2533))
                     .drawWithContent {
                         drawContent()
                         if (hero) { val a = clock() - hand.at; sheen(GachaMotion.shine(a), .55f); val f = GachaMotion.flash(a); if (f > .01f) drawRect(Color.White, alpha = f * .9f) }
