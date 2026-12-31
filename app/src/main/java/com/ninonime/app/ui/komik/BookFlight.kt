@@ -1,7 +1,5 @@
 package com.ninonime.app.ui.komik
 
-import android.content.Context
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -52,15 +50,17 @@ import com.ninonime.app.data.komik.BookBox
 import com.ninonime.app.data.komik.BookDesk
 import com.ninonime.app.data.komik.BookMotion
 import com.ninonime.app.data.komik.ComicEnter
-import com.ninonime.app.ui.theme.Nn
 import kotlin.math.roundToInt
 
 /* Membuka komik dari rak Manga di Beranda Ninokuu seperti membuka buku, dan menutupnya kembali saat pulang. Hitungannya di data/komik/BookMotion.kt.
-   Kemajuannya menumpang transisi halaman NavHost, bukan pengatur waktu sendiri: Kembali di tengah jalan membalik animasinya dari posisi itu juga. */
+   Berkas ini juga dipakai PC (bersama.txt), jadi tanpa pustaka Android.
+   Kemajuannya menumpang transisi halaman (NavHost di HP, AnimatedContent di PC), bukan pengatur waktu sendiri: Kembali di tengah jalan membalik animasinya dari posisi itu juga. */
 
 /** Hanya disediakan Beranda Ninokuu; di layar lain [bookCover] tidak berbuat apa-apa. */
 val LocalBooks = staticCompositionLocalOf<BookShelf?> { null }
 
+private val PAPER = Color(0xFF0B1018)
+private val INSIDE = Color(0xFF1C2533)
 private val BookEase = CubicBezierEasing(.32f, .14f, .3f, 1f)
 
 internal class BookSpot {
@@ -87,15 +87,13 @@ class BookFlight internal constructor(internal val key: String, from: BookBox, i
     internal var lost by mutableStateOf(false)
 }
 
-class BookShelf(private val ctx: Context) {
+/** [still] = animasi dimatikan di setelan perangkatnya. */
+class BookShelf(val still: () -> Boolean = { false }) {
     private val spots = mutableListOf<BookSpot>()
     internal var touch = Offset.Zero
     private val desk = BookDesk<BookFlight>()
     /** Ketukan ini datang dari rak Manga. Rak lain memakai transisi memudar. */
     internal var asBook by desk::asBook
-
-    /** Animasi dimatikan di setelan HP. */
-    fun still(): Boolean = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
     /** Pindah ke Info lewat [go], yang mengembalikan id halaman barunya. */
     fun open(src: String, id: String, go: () -> String?) = desk.open({ if (still()) null else find("$src|$id") }, go)
@@ -184,9 +182,9 @@ fun AnimatedVisibilityScope.BookPage(books: BookShelf, flight: BookFlight?, toHo
         }.drawBehind {
             val k = v.value
             if (k >= 1f || soft()) return@drawBehind
-            drawRect(Nn.Bg.copy(alpha = .7f * k))
+            drawRect(PAPER.copy(alpha = .7f * k))
             val b = box(size.width, size.height)
-            drawRoundRect(Nn.Bg.copy(alpha = BookMotion.paperAlpha(k)), Offset(b.left, b.top), Size(b.width, b.height), CornerRadius(flight.radius.toPx() * (1f - k)))
+            drawRoundRect(PAPER.copy(alpha = BookMotion.paperAlpha(k)), Offset(b.left, b.top), Size(b.width, b.height), CornerRadius(flight.radius.toPx() * (1f - k)))
         },
     ) {
         Box(
@@ -221,8 +219,8 @@ fun AnimatedVisibilityScope.BookPage(books: BookShelf, flight: BookFlight?, toHo
             }.drawWithContent {
                 val k = v.value
                 if (BookMotion.facing(k)) { drawContent(); drawRect(SPINE); drawRect(Color.Black.copy(alpha = .45f * (BookMotion.angle(k) / -90f).coerceIn(0f, 1f))) }
-                else drawRect(Nn.S2)          // bagian dalam sampul
-            }.background(Nn.S2),
+                else drawRect(INSIDE)          // bagian dalam sampul
+            }.background(INSIDE),
         ) { flight.art(Modifier.fillMaxSize()) }
         // selama bukunya bergerak, ketukan tidak menembus ke Beranda atau ke tombol yang masih mengecil
         if (moving) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })

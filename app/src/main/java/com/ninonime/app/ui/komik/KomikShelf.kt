@@ -49,9 +49,9 @@ internal fun KomikShelf(title: String, src: String, type: String, sort: String, 
         if (KomikCache.stale(st) || (st.error != null && st.items.isEmpty())) st.reset()
         if (!st.warm) load()
     }
-    // di HP tegak tiap jenis punya susunannya sendiri; satu item daftarnya bisa memuat 2-3 komik, jadi halaman berikutnya diminta lebih dekat ke ujung
-    val phone = type.isNotEmpty() && phoneLayout()
-    val nearEnd by remember(row, phone) { derivedStateOf { val l = row.layoutInfo; l.totalItemsCount > 0 && (l.visibleItemsInfo.lastOrNull()?.index ?: 0) >= l.totalItemsCount - if (phone) 2 else 4 } }
+    // di HP tegak tiap jenis punya susunannya sendiri, dan rak Manga di semua layar; satu item daftarnya bisa memuat 2-3 komik, jadi halaman berikutnya diminta lebih dekat ke ujung
+    val own = type == "manga" || (type.isNotEmpty() && phoneLayout())
+    val nearEnd by remember(row, own) { derivedStateOf { val l = row.layoutInfo; l.totalItemsCount > 0 && (l.visibleItemsInfo.lastOrNull()?.index ?: 0) >= l.totalItemsCount - if (own) 2 else 4 } }
     LaunchedEffect(nearEnd, st.items.size) { if (nearEnd && st.items.isNotEmpty() && st.error == null) load() }
     // sumbernya tidak punya jenis ini: raknya tidak ditampilkan
     if (st.loadedAt > 0L && st.items.isEmpty() && !st.loading) return
@@ -64,7 +64,7 @@ internal fun KomikShelf(title: String, src: String, type: String, sort: String, 
         }
         val err = st.error
         if (st.items.isEmpty() && err != null) KomikMessage(err, retry = ::load)
-        else if (phone && (st.items.isEmpty() || st.items.size >= 3)) {
+        else if (own && (st.items.isEmpty() || st.items.size >= 3)) {
             if (st.items.isEmpty()) PhoneKomikSkeleton(type) else PhoneKomikShelf(type, st.items, row, onOpen, onRead)
             if (st.items.isNotEmpty() && err != null) KomikMessage(err, retry = ::load)
         }

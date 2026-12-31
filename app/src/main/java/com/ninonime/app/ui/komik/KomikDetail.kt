@@ -136,8 +136,6 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     // terakhir dibaca = riwayat akun (HP, PC, dan web Ninokuu); tanpa akun memakai catatan di HP ini
     val histChNum = KomikLibrary.hist.firstOrNull { it.src == src && it.id == id }?.chapter.orEmpty()
     val lastCh = remember(chapters, histChNum, readVer) { com.ninonime.app.data.komik.KomikReader.last(src, id, chapters)?.id }
-    // tombol Bagikan di bilah atas: hanya di HP, susunan tablet tidak berubah
-    val phone = com.ninonime.app.ui.cover.phoneLayout()
     val (sharing, share) = com.ninonime.app.ui.screens.rememberShare(remember(src, id, x == null) { if (x == null) null else com.ninonime.app.data.TitleShare.ofComic(src, id) }, x?.title.orEmpty(), x?.cover.orEmpty())
     val openCh = { c: com.ninonime.app.data.komik.KomikChapter -> com.ninonime.app.data.komik.KomikReader.adopt(src, id, c); onRead(c.id) }
     // sumber kebenaran tunggal untuk tombol utama, bar bawah, dan pratinjau TERAKHIR DIBACA
@@ -352,7 +350,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (phone) RoundBtn("send", if (sharing) "Menyiapkan tautan" else "Bagikan", 42.dp, busy = sharing, onClick = share)
+                    RoundBtn("send", if (sharing) "Menyiapkan tautan" else "Bagikan", 42.dp, busy = sharing, onClick = share)
                     RoundBtn("download", "Unduh chapter", 42.dp) { if (x != null) onDownload() }
                 }
             }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,22 +49,27 @@ import com.ninonime.app.ui.cover.ComicImage
 import com.ninonime.app.ui.cover.CoverBadge
 import com.ninonime.app.ui.cover.CoverTitle
 import com.ninonime.app.ui.cover.SoftCover
+import com.ninonime.app.ui.cover.phoneLayout
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 
-/* Rak Beranda Ninokuu di HP tegak, sengaja berbeda dari rak NinoNime (ui/cover/PhoneLayouts.kt): Manga = rak buku, Manhwa = kartu tinggi webtoon,
+/* Rak Manga dipakai di semua layar: di tablet kartu sorotannya di kiri dan bukunya digeser di kanannya. Rak Manhwa dan Manhua di sini khusus HP tegak.
+   Rak Beranda Ninokuu di HP tegak, sengaja berbeda dari rak NinoNime (ui/cover/PhoneLayouts.kt): Manga = rak buku, Manhwa = kartu tinggi webtoon,
    Manhua = tiket dua baris dengan nomor chapter besar. Tablet, HP miring, dan PC tetap memakai KomikShelf biasa. */
 
 @Composable
 internal fun PhoneKomikShelf(type: String, items: List<KomikItem>, row: LazyListState, onOpen: (KomikItem) -> Unit, onRead: (KomikItem) -> Unit) = when (type) {
     // hanya rak ini yang membuka seperti buku; komik yang sama bisa juga diketuk dari rak lain, jadi asal ketukannya ditandai di sini
-    "manga" -> LocalBooks.current.let { books -> BookShelf(items, { books?.asBook = true; onOpen(it) }, onRead) }
+    "manga" -> LocalBooks.current.let { books ->
+        val open = { c: KomikItem -> books?.asBook = true; onOpen(c) }
+        if (phoneLayout()) BookShelf(items, open, onRead) else WideBookShelf(items, row, open, onRead)
+    }
     "manhua" -> TicketShelf(items, row, onOpen)
     else -> TallShelf(items, row, onOpen)
 }
 
 @Composable
-internal fun PhoneKomikSkeleton(type: String) = when (type) { "manga" -> BookSkeleton(); "manhua" -> TicketSkeleton(); else -> TallSkeleton() }
+internal fun PhoneKomikSkeleton(type: String) = when (type) { "manga" -> if (phoneLayout()) BookSkeleton() else WideBookSkeleton(); "manhua" -> TicketSkeleton(); else -> TallSkeleton() }
 
 /** Lebar isi Beranda (tepi 20 dp kiri dan kanan). */
 @Composable
@@ -119,20 +125,20 @@ private fun panelHeight(): Dp = (contentWidth() - COL_GAP) / 2 * 1.06f
 
 @Composable
 private fun BookShelf(items: List<KomikItem>, onOpen: (KomikItem) -> Unit, onRead: (KomikItem) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-    Feature(items.first(), { onOpen(items.first()) }) { onRead(items.first()) }
+    Feature(items.first(), Modifier.fillMaxWidth().height(featureHeight()), { onOpen(items.first()) }) { onRead(items.first()) }
     items.drop(1).take(4).chunked(2).forEach { pair ->
         Row(horizontalArrangement = Arrangement.spacedBy(COL_GAP)) {
-            pair.forEach { c -> ShelfBook(c, Modifier.weight(1f)) { onOpen(c) } }
+            pair.forEach { c -> ShelfBook(c, panelHeight(), Modifier.weight(1f)) { onOpen(c) } }
             if (pair.size == 1) Box(Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun Feature(c: KomikItem, onOpen: () -> Unit, onRead: () -> Unit) {
+private fun Feature(c: KomikItem, modifier: Modifier, onOpen: () -> Unit, onRead: () -> Unit) {
     val info = infoOf(c)
     Row(
-        Modifier.fillMaxWidth().height(featureHeight()).clip(RoundedCornerShape(20.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(20.dp)).clickable(onClick = onOpen).padding(12.dp),
+        modifier.clip(RoundedCornerShape(20.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(20.dp)).clickable(onClick = onOpen).padding(12.dp),
         Arrangement.spacedBy(15.dp),
     ) {
         Book(c, Modifier.fillMaxHeight())
@@ -148,7 +154,7 @@ private fun Feature(c: KomikItem, onOpen: () -> Unit, onRead: () -> Unit) {
                 Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.Red).clickable(onClick = onRead).padding(vertical = 11.dp),
                 Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
             ) {
-                Icon(NnIcons.get("book", 2.2f), null, Modifier.size(15.dp), Color.White)
+                Icon(KomikIcons.get("read", 2.2f), null, Modifier.size(18.dp), Color.White)
                 Text("Baca", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
             }
         }
@@ -157,10 +163,10 @@ private fun Feature(c: KomikItem, onOpen: () -> Unit, onRead: () -> Unit) {
 
 /** Buku berdiri di papan rak: sampul utuh di atas versi buramnya. */
 @Composable
-private fun ShelfBook(c: KomikItem, modifier: Modifier, onOpen: () -> Unit) {
+private fun ShelfBook(c: KomikItem, height: Dp, modifier: Modifier, onOpen: () -> Unit) {
     val info = infoOf(c)
     Column(modifier.clip(PanelShape).clickable(onClick = onOpen), Arrangement.spacedBy(9.dp)) {
-        Box(Modifier.fillMaxWidth().height(panelHeight()).clip(PanelShape).background(Nn.S1), Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth().height(height).clip(PanelShape).background(Nn.S1), Alignment.BottomCenter) {
             SoftComic(c, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Color(0xB30B1018)))
             Book(c, Modifier.padding(top = 13.dp, bottom = 7.dp).fillMaxHeight())
@@ -186,6 +192,36 @@ private fun BookSkeleton() = Column(verticalArrangement = Arrangement.spacedBy(2
                 }
             }
         }
+    }
+}
+
+/** Ukuran rak lebar, dari lebar isinya: tinggi buku dan tulisannya sejajar dengan kartu sorotan. */
+private class WideBooks(w: Dp) {
+    val feature = (w * .42f).coerceIn(290.dp, 380.dp)
+    val height = feature * .66f
+    val panel = height - 64.dp
+    val book = panel * .82f
+}
+
+/** Layar lebar: kartu sorotan diam di kiri, buku lainnya berjajar di rak yang bisa digeser sampai tepi layar. */
+@Composable
+private fun WideBookShelf(items: List<KomikItem>, row: LazyListState, onOpen: (KomikItem) -> Unit, onRead: (KomikItem) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val s = WideBooks(maxWidth)
+    Row(Modifier.edgeToEdge(20.dp).padding(start = 20.dp)) {
+        Feature(items.first(), Modifier.width(s.feature).height(s.height), { onOpen(items.first()) }) { onRead(items.first()) }
+        LazyRow(Modifier.weight(1f), row, PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(COL_GAP)) {
+            itemsIndexed(items.drop(1), key = { i, c -> "${c.src}|${c.id}_$i" }) { _, c -> ShelfBook(c, s.panel, Modifier.width(s.book)) { onOpen(c) } }
+        }
+    }
+}
+
+@Composable
+private fun WideBookSkeleton() = BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
+    val s = WideBooks(maxWidth)
+    val rest = ((maxWidth - s.feature) / (s.book + 20.dp)).toInt().coerceAtLeast(1)
+    Row(Modifier.height(s.height), Arrangement.spacedBy(20.dp)) {
+        Box(Modifier.width(s.feature).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(Nn.S1))
+        repeat(rest) { Box(Modifier.width(s.book).height(s.panel).clip(PanelShape).background(Nn.S1)) }
     }
 }
 

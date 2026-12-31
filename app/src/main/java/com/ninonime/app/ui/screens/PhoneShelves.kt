@@ -57,13 +57,18 @@ import com.ninonime.app.ui.cover.StageShelf
 import com.ninonime.app.ui.cover.StageSkeleton
 import com.ninonime.app.ui.cover.Tile
 import com.ninonime.app.ui.cover.marathon
+import com.ninonime.app.ui.cover.phoneLayout
 import com.ninonime.app.ui.cover.uprightCover
 import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
 /** Rak Beranda NinoNime yang punya susunan sendiri di HP: Anime = panggung satu poster besar, Donghua = Bento + strip, Movie = Spotlight, Tamat = daftar bernomor. */
-internal val PHONE_SHELVES = setOf("anime", "donghua", "movie", "end")
+private val PHONE_SHELVES = setOf("anime", "donghua", "movie", "end")
+
+/** Rak [kind] memakai susunan di berkas ini. Panggung Anime dipakai di semua layar, yang lain hanya di HP tegak. */
+@Composable
+internal fun ownShelf(kind: String): Boolean = kind == "anime" || (kind in PHONE_SHELVES && phoneLayout())
 
 /** "Ep 12 · ★ 8,1"; Movie: "2026 · ★ 8,1". */
 private fun lineOf(a: Anime, ep: EpSummary?): String = listOfNotNull(
@@ -81,7 +86,7 @@ private fun tileOf(a: Anime, ep: EpSummary?, from: String): Tile {
     return remember(a, ep, from, open) {
         val note = if (from == "end") marathonOf(a, ep) else ""
         Tile(
-            key = "${a.id}", title = a.title, genres = a.genres.take(3).joinToString(", "), note = note,
+            key = "${a.id}", title = a.title, genres = a.genres.take(3).joinToString(", "), note = note, about = a.synopsis,
             line = if (note.isEmpty()) lineOf(a, ep) else fmtScore(a.score).takeIf { it.isNotEmpty() }?.let { "★ $it" }.orEmpty(),
             art = { m -> Box(Modifier.sharedCover(coverKey(a.id, from), 12.dp).then(m)) { PosterImage(uprightCover(a), a.title, Modifier.fillMaxSize()) } },
             soft = { m -> SoftCover(uprightCover(a), m) },

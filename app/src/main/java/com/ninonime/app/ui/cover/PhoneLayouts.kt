@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -61,16 +63,16 @@ import com.ninonime.app.ui.theme.NnIcons
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-/* Susunan rak Beranda khusus HP tegak, bergaya NinoNime (rak Ninokuu ada di ui/komik/PhoneKomikShelves.kt). Tablet, HP miring, dan PC tetap memakai rak lamanya. Sampul selalu tampil utuh:
+/* Susunan rak Beranda khusus HP tegak, bergaya NinoNime (rak Ninokuu ada di ui/komik/PhoneKomikShelves.kt). Tablet, HP miring, dan PC tetap memakai rak lamanya, kecuali panggung Anime yang dipakai di semua layar. Sampul selalu tampil utuh:
    di kartu mendatar ia berdiri di atas versi buramnya, tidak dipotong. */
 
 /** HP tegak. Tablet (sisi terpendek 600 dp ke atas) dan HP miring tidak termasuk. */
 @Composable
 internal fun phoneLayout(): Boolean = LocalConfiguration.current.let { it.smallestScreenWidthDp < 600 && it.screenWidthDp < 600 }
 
-/** Satu judul di rak. [art] = sampul tegaknya, [soft] = versi buramnya untuk latar kartu mendatar, [badge] = lencana di sudut sampul, [note] = baris hijau di daftar bernomor. */
+/** Satu judul di rak. [art] = sampul tegaknya, [soft] = versi buramnya untuk latar kartu mendatar, [badge] = lencana di sudut sampul, [note] = baris hijau di daftar bernomor, [about] = sinopsis di panggung layar lebar. */
 internal class Tile(
-    val key: String, val title: String, val line: String, val genres: String = "", val note: String = "",
+    val key: String, val title: String, val line: String, val genres: String = "", val note: String = "", val about: String = "",
     val art: @Composable (Modifier) -> Unit, val soft: @Composable (Modifier) -> Unit, val badge: @Composable (Modifier) -> Unit = {},
     val onPlay: () -> Unit = {}, val onOpen: () -> Unit,
 )
@@ -150,57 +152,86 @@ private val Poster = RoundedCornerShape(16.dp)
 private val STAGE_GLIDE = tween<Float>(260, easing = CubicBezierEasing(.32f, .72f, 0f, 1f))
 /** Cahaya sampul melebur ke latar halaman di atas dan bawahnya. */
 private val STAGE_MELT = Brush.verticalGradient(0f to Nn.Bg, .22f to Nn.Bg.copy(alpha = .25f), .6f to Nn.Bg.copy(alpha = .4f), 1f to Nn.Bg)
+/**
+ * Ukuran panggung dari lebar isinya [w]. Layar lebar: keterangannya pindah ke [panel] di kanan poster depan, dan poster lain mulai sesudahnya.
+ * Tinggi layar ikut membatasi, supaya di layar mendatar yang pendek posternya tetap terlihat utuh.
+ */
+private class StageSize(w: Dp, screen: Dp) {
+    val wide = w >= 540.dp
+    val poster = (if (wide) (w * .27f).coerceIn(150.dp, 240.dp) else (w * .62f).coerceAtMost(260.dp)).coerceAtMost(screen * .62f / 1.5f)
+    val height = poster * 1.5f
+    val panel = if (wide) (w * .36f).coerceIn(230.dp, 360.dp) else 0.dp
+}
 @Composable
-private fun posterWidth(): Dp = (contentWidth() * .62f).coerceAtMost(260.dp)
+private fun stageSize(content: Dp): StageSize { val screen = LocalConfiguration.current.screenHeightDp.dp; return remember(content, screen) { StageSize(content, screen) } }
 
-/** Poster di depan memenuhi panggung; sampulnya sengaja bersih, keterangannya di bawah dan berganti mengikuti geseran. [start] dan [onPage] = poster terakhir di depan. */
+/** Poster di depan memenuhi panggung; sampulnya sengaja bersih, keterangannya berganti mengikuti geseran. [start] dan [onPage] = poster terakhir di depan. */
 @Composable
-internal fun StageShelf(tiles: List<Tile>, start: Int, onPage: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun StageShelf(tiles: List<Tile>, start: Int, onPage: (Int) -> Unit, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) {
     val pager = rememberPagerState(start.coerceIn(tiles.indices)) { tiles.size }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { onPage(it) } }
     val scope = rememberCoroutineScope()
-    val w = posterWidth()
+    val full = maxWidth          // termasuk tepi 20 dp kiri dan kanan
+    val s = stageSize(full - 40.dp)
     // jarak poster [p] dari depan: 0 = di depan, 1 = tepat di sebelah kanannya
     fun far(p: Int) = (p - pager.currentPage) - pager.currentPageOffsetFraction
-    Box(modifier) {
-        for (p in (pager.currentPage - 1)..(pager.currentPage + 1)) if (p in tiles.indices) key(tiles[p].key) {
-            tiles[p].soft(Modifier.matchParentSize().graphicsLayer { alpha = (1f - abs(far(p))).coerceIn(0f, 1f) })
-        }
-        Box(Modifier.matchParentSize().background(STAGE_MELT))
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            HorizontalPager(
-                pager, Modifier.fillMaxWidth().padding(top = 10.dp), pageSize = PageSize.Fixed(w), pageSpacing = STAGE_GAP, beyondViewportPageCount = 1,
-                contentPadding = PaddingValues(start = 20.dp, end = (contentWidth() + 20.dp - w).coerceAtLeast(0.dp)),
-                flingBehavior = PagerDefaults.flingBehavior(pager, PagerSnapDistance.atMost(4)), key = { "${tiles.getOrNull(it)?.key}_$it" },
-            ) { p ->
-                val t = tiles[p]
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(COVER_RATIO).graphicsLayer {
-                        val d = far(p)
-                        val k = 1f - (1f - SMALL) * d.coerceIn(0f, 1f)
-                        scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 1f)
-                        if (d > 1f) translationX = -(d - 1f) * (1f - SMALL) * size.width          // jarak antar poster kecil tetap rapat
-                    }.clip(Poster).background(Nn.S2).border(1.dp, Color(0x1FFFFFFF), Poster).clickable {
-                        // yang masih kecil maju ke depan dulu, supaya sampulnya terbang ke Info dari ukuran penuh
-                        if (p == pager.currentPage) t.onOpen() else scope.launch { pager.animateScrollToPage(p, animationSpec = STAGE_GLIDE); t.onOpen() }
-                    },
-                ) {
-                    t.art(Modifier.fillMaxSize())
-                    // yang di depan sudah punya keterangan di bawahnya
-                    Box(Modifier.align(Alignment.TopStart).padding(9.dp).graphicsLayer { alpha = far(p).coerceIn(0f, 1f) }) { t.badge(Modifier) }
-                }
-            }
-            val t = tiles[pager.currentPage.coerceIn(tiles.indices)]
-            Row(
-                Modifier.fillMaxWidth().padding(start = 22.dp, end = 20.dp, bottom = 6.dp).graphicsLayer { alpha = (1f - 2f * abs(pager.currentPageOffsetFraction)).coerceIn(0f, 1f) },
-                Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    val front = tiles[pager.currentPage.coerceIn(tiles.indices)]
+    for (p in (pager.currentPage - 1)..(pager.currentPage + 1)) if (p in tiles.indices) key(tiles[p].key) {
+        tiles[p].soft(Modifier.matchParentSize().graphicsLayer { alpha = (1f - abs(far(p))).coerceIn(0f, 1f) })
+    }
+    Box(Modifier.matchParentSize().background(STAGE_MELT))
+    Column(Modifier.padding(top = 10.dp, bottom = if (s.wide) 14.dp else 6.dp), Arrangement.spacedBy(14.dp)) {
+        HorizontalPager(
+            pager, Modifier.fillMaxWidth(), pageSize = PageSize.Fixed(s.poster), pageSpacing = STAGE_GAP, beyondViewportPageCount = 1,
+            contentPadding = PaddingValues(start = 20.dp, end = (full - 20.dp - s.poster).coerceAtLeast(0.dp)),
+            flingBehavior = PagerDefaults.flingBehavior(pager, PagerSnapDistance.atMost(4)), key = { "${tiles.getOrNull(it)?.key}_$it" },
+        ) { p ->
+            val t = tiles[p]
+            Box(
+                Modifier.fillMaxWidth().height(s.height).graphicsLayer {
+                    val d = far(p)
+                    val k = 1f - (1f - SMALL) * d.coerceIn(0f, 1f)
+                    scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 1f)
+                    // memberi tempat untuk keterangan di layar lebar, dan jarak antar poster kecil tetap rapat
+                    translationX = (if (s.wide) (s.panel + STAGE_GAP * 2).toPx() * d.coerceIn(0f, 1f) else 0f) - (d - 1f).coerceAtLeast(0f) * (1f - SMALL) * size.width
+                }.clip(Poster).background(Nn.S2).border(1.dp, Color(0x1FFFFFFF), Poster).clickable {
+                    // yang masih kecil maju ke depan dulu, supaya sampulnya terbang ke Info dari ukuran penuh
+                    if (p == pager.currentPage) t.onOpen() else scope.launch { pager.animateScrollToPage(p, animationSpec = STAGE_GLIDE); t.onOpen() }
+                },
             ) {
-                Box(Modifier.weight(1f)) {
-                    StageText(" ", " ", " ", 2)          // tinggi tetap: halaman tidak naik turun saat judulnya satu atau dua baris
-                    StageText(t.title, t.line, t.genres, 1)
-                }
-                Box(Modifier.size(50.dp).clip(CircleShape).background(Color.White).clickable(onClick = t.onPlay).semantics { contentDescription = "Tonton ${t.title}" }, Alignment.Center) { PlayMark() }
+                t.art(Modifier.fillMaxSize())
+                // yang di depan sudah punya keterangannya sendiri
+                Box(Modifier.align(Alignment.TopStart).padding(9.dp).graphicsLayer { alpha = far(p).coerceIn(0f, 1f) }) { t.badge(Modifier) }
             }
+        }
+        if (!s.wide) Row(
+            Modifier.fillMaxWidth().padding(start = 22.dp, end = 20.dp).graphicsLayer { alpha = (1f - 2f * abs(pager.currentPageOffsetFraction)).coerceIn(0f, 1f) },
+            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                StageText(" ", " ", " ", 2)          // tinggi tetap: halaman tidak naik turun saat judulnya satu atau dua baris
+                StageText(front.title, front.line, front.genres, 1)
+            }
+            Box(Modifier.size(50.dp).clip(CircleShape).background(Color.White).clickable(onClick = front.onPlay).semantics { contentDescription = "Tonton ${front.title}" }, Alignment.Center) { PlayMark() }
+        }
+    }
+    // poster yang bergeser melewati tempat ini, jadi tulisannya sudah hilang sebelum tersusul
+    if (s.wide) StagePanel(front, Modifier.padding(start = 20.dp + s.poster + STAGE_GAP * 2, top = 10.dp).width(s.panel).height(s.height).graphicsLayer { alpha = (1f - 5f * abs(pager.currentPageOffsetFraction)).coerceIn(0f, 1f) })
+}
+
+/** Keterangan di samping poster depan: judul, episode, genre, cuplikan sinopsis, lalu dua tombol di dasarnya. */
+@Composable
+private fun StagePanel(t: Tile, modifier: Modifier) = Column(modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.weight(1f).clipToBounds(), Arrangement.spacedBy(9.dp)) {
+        StageText(t.title, t.line, t.genres, 1, 24f)
+        if (t.about.isNotBlank()) Text(t.about, fontSize = 13.sp, lineHeight = 20.sp, color = Nn.Soft, maxLines = 6, overflow = TextOverflow.Ellipsis)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.height(46.dp).clip(CircleShape).background(Color.White).clickable(onClick = t.onPlay).padding(start = 20.dp, end = 24.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+            PlayMark(); Text("Tonton", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Nn.Bg, maxLines = 1)
+        }
+        Box(Modifier.height(46.dp).clip(CircleShape).background(Color(0x29FFFFFF)).border(1.dp, Color(0x33FFFFFF), CircleShape).clickable(onClick = t.onOpen).padding(horizontal = 24.dp), Alignment.Center) {
+            Text("Info", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
         }
     }
 }
@@ -213,20 +244,23 @@ private fun PlayMark() = Canvas(Modifier.padding(start = 3.dp).size(15.dp, 17.dp
 }
 
 @Composable
-private fun StageText(title: String, line: String, genres: String, lines: Int) = Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-    Text(title, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, minLines = lines, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun StageText(title: String, line: String, genres: String, lines: Int, size: Float = 20f) = Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Text(title, fontSize = size.sp, lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, minLines = lines, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (line.isNotEmpty()) Text(line, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (genres.isNotEmpty()) Text(genres, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
-internal fun StageSkeleton() = Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(14.dp)) {
-    val w = posterWidth()
-    Row(Modifier.fillMaxWidth().clipToBounds(), Arrangement.spacedBy(STAGE_GAP), Alignment.Bottom) {
-        Box(Modifier.width(w).aspectRatio(COVER_RATIO).clip(Poster).background(Nn.S1))
-        Box(Modifier.width(contentWidth() - w - STAGE_GAP).height(w * 1.5f * SMALL).clip(Poster).background(Nn.S1))
+internal fun StageSkeleton() = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val s = stageSize(maxWidth)
+    Column(Modifier.padding(top = 10.dp, bottom = if (s.wide) 14.dp else 6.dp), Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().clipToBounds(), Arrangement.spacedBy(STAGE_GAP), Alignment.Bottom) {
+            Box(Modifier.width(s.poster).height(s.height).clip(Poster).background(Nn.S1))
+            if (s.wide) Box(Modifier.width(s.panel + STAGE_GAP))
+            Box(Modifier.weight(1f).height(s.height * SMALL).clip(Poster).background(Nn.S1))
+        }
+        if (!s.wide) StageText(" ", " ", " ", 2)
     }
-    Box(Modifier.padding(bottom = 6.dp)) { StageText(" ", " ", " ", 2) }
 }
 
 // ---------------------------------------------------------------- Strip ringkas: sebaris kartu tipis yang digeser

@@ -315,7 +315,7 @@ fun App() {
         presenceOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { com.ninonime.app.data.SettingsSync.watch() }
     }
     val nav = rememberNavController()
-    val books = LocalContext.current.applicationContext.let { c -> remember { com.ninonime.app.ui.komik.BookShelf(c) } }      // animasi buku Beranda Ninokuu ke Info komik
+    val books = LocalContext.current.applicationContext.contentResolver.let { c -> remember { com.ninonime.app.ui.komik.BookShelf { android.provider.Settings.Global.getFloat(c, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } } }      // animasi buku Beranda Ninokuu ke Info komik
     val readScope = rememberCoroutineScope()
     // "Lanjut baca": langsung berpindah seketika ke pembaca membawa metadata yang sudah ada (detail & halaman dimuat di dalam Reader)
     val readComic = { s: String, i: String, ch: String, p: Int ->

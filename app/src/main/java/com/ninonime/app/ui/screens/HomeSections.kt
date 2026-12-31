@@ -167,7 +167,7 @@ private fun showcaseFits() = isWideWindow() && (LocalContentWidth.current ?: 900
 /** Kerangka rak Beranda: bentuk dan tingginya sama dengan kartu aslinya, jadi isi di bawahnya tidak melompat saat rak terisi. */
 @Composable
 private fun ShelfSkeleton(kind: String) {
-    if (kind in PHONE_SHELVES && phoneLayout()) { PhoneShelfSkeleton(kind); return }
+    if (ownShelf(kind)) { PhoneShelfSkeleton(kind); return }
     if (kind == "donghua" && showcaseFits()) { Box(Modifier.fillMaxWidth().height(SHOWCASE_H).clip(RoundedCornerShape(20.dp)).background(Nn.S1)); return }
     val wide = kind == "drama" || kind == "movie"
     Row(
@@ -807,7 +807,7 @@ private fun ShelfSection(kind: String) {
             val list = shown.distinctBy { it.id }
             // tiap rak punya bentuk sampulnya sendiri, sama dengan di PC
             when {
-                kind in PHONE_SHELVES && phoneLayout() && list.size >= 3 -> PhoneShelf(kind, list, eps, st)
+                ownShelf(kind) && list.size >= 3 -> PhoneShelf(kind, list, eps, st)
                 kind == "drama" -> CinemaRow(list, st, Modifier.fullBleed(20.dp), from = kind)
                 kind == "donghua" && showcaseFits() && list.size >= 4 -> Showcase(list, eps, from = kind)
                 else -> LazyRow(
