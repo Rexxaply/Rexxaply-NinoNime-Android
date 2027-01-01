@@ -51,7 +51,7 @@ class NameTest {
     private val pairs = listOf(NameFont.BOLD to NameFx.GLITCH, NameFont.SWEET to NameFx.SAKURA, NameFont.COMIC to NameFx.WAVE, NameFont.CLASSIC to NameFx.ICE, NameFont.COMIC to NameFx.FIRE, NameFont.BRUSH to NameFx.GHOST, NameFont.POSTER to NameFx.HOLO,
         NameFont.CODE to NameFx.MATRIX, NameFont.BOLD to NameFx.THUNDER, NameFont.CLASSIC to NameFx.GOLD, NameFont.MARKER to NameFx.GALAXY, NameFont.COMIC to NameFx.DEMON, NameFont.PLAIN to NameFx.PLAIN, NameFont.SWEET to NameFx.GRADIENT, NameFont.PLAIN to NameFx.NEON,
         NameFont.COMIC to NameFx.TOON, NameFont.BOLD to NameFx.POP, NameFont.PLAIN to NameFx.FLOW, NameFont.PLAIN to NameFx.SHINE, NameFont.COMIC to NameFx.RAINBOW)
-    private fun look(i: Int) = pairs[i % pairs.size].let { (f, x) -> NameLook(f, x, 0xFFD36B, 0xFF6B70) }
+    private fun look(i: Int) = pairs[i % pairs.size].let { (f, x) -> if (i / pairs.size % 2 == 0) NameLook(f, x) else NameLook(f, x, x.ready[3]) }
     private fun mine(l: NameLook?) { Supa.prefs().edit().putString("name_look:-", l?.code).apply(); NameLooks.load() }
 
     @Before fun siap() {
@@ -77,7 +77,7 @@ class NameTest {
     /** Isi hurufnya benar-benar tergambar di tiap efek, bukan hanya tepi dan percikannya. */
     @Test fun hurufnyaTerlihat() {
         val plain = Screen("nama-polos", 260, 90) { Box(Modifier.fillMaxSize(), Alignment.Center) { NameText("Rexxaply", NameLook(NameFont.BOLD, NameFx.PLAIN, 0xFFFFFF, 0xFFFFFF), 40f, Nn.Tx) } }.run(4).use { it.bright() }
-        for (fx in NameFx.entries) Screen("nama-${fx.id}", 260, 90) { Box(Modifier.fillMaxSize(), Alignment.Center) { NameText("Rexxaply", NameLook(NameFont.BOLD, fx, 0xFFD36B, 0xFF6B70), 40f, Nn.Tx, still = true) } }.run(4).use {
+        for (fx in NameFx.entries) Screen("nama-${fx.id}", 260, 90) { Box(Modifier.fillMaxSize(), Alignment.Center) { NameText("Rexxaply", NameLook(NameFont.BOLD, fx), 40f, Nn.Tx, still = true) } }.run(4).use {
             val n = it.bright(); assertTrue(n > plain * (if (fx == NameFx.GALAXY) .25f else if (fx == NameFx.DEMON) .5f else .62f), "${fx.title}: $n dari $plain")
         }
     }
@@ -87,15 +87,15 @@ class NameTest {
         Screen("nama-aneh", 900, 700) {
             Row(Modifier.fillMaxSize().padding(20.dp), Arrangement.spacedBy(20.dp)) {
                 for (fx in listOf(NameFx.WAVE, NameFx.FIRE, NameFx.DEMON, NameFx.GOLD)) Column(Modifier.weight(1f), Arrangement.spacedBy(28.dp)) {
-                    for (n in listOf("Reza 🔥 Pro", "Kirana Putri Maharani Lestari Dewi", "محمد", "さくら", "A", " ")) NameText(n, NameLook(NameFont.BOLD, fx, 0xFFD36B, 0xFF6B70), 26f, Nn.Tx)
-                    NameText("Nama agak panjang", NameLook(NameFont.PLAIN, fx, 0xFFD36B, 0xFF6B70), 30f, Nn.Tx, min = 12f)
+                    for (n in listOf("Reza 🔥 Pro", "Kirana Putri Maharani Lestari Dewi", "محمد", "さくら", "A", " ")) NameText(n, NameLook(NameFont.BOLD, fx), 26f, Nn.Tx)
+                    NameText("Nama agak panjang", NameLook(NameFont.PLAIN, fx), 30f, Nn.Tx, min = 12f)
                 }
             }
         }.run(16).use { it.shoot() }
     }
 
     @Test fun diSemuaTempat() {
-        mine(NameLook(NameFont.COMIC, NameFx.DEMON, 0xFFFFFF, 0xFFFFFF))
+        mine(NameLook(NameFont.COMIC, NameFx.DEMON))
         NameLooks.learn("name", mapOf("bayu.senj" to look(4), "rara" to look(1), "kirana.pu" to look(3), "nadhif" to look(8), "tegar" to look(10)))
         NameLooks.learn("comment", mapOf("1" to look(1), "3" to look(6), "11" to look(4), "12" to look(1)))
         NameLooks.learn("user", (0..9).associate { "u$it" to look(it + 1) })
@@ -107,11 +107,30 @@ class NameTest {
         Screen("nama-peringkat", 1300, 900) { CompositionLocalProvider(LocalNavigator provides remember { Navigator() }) { LeaderContent(Sample.board, Sample.worn, LeaderPeriod.All, {}) {} } }.run(24).use { it.shoot() }
     }
 
+    /** Semua huruf termuat dari berkasnya: tidak ada dua yang gambarnya sama, dan tidak ada yang kembali ke huruf aplikasi. */
+    @Test fun semuaHuruf() {
+        Screen("nama-huruf", 1000, 720) {
+            Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.SpaceBetween) {
+                NameFont.entries.chunked(4).forEach { row -> Row(Modifier.weight(1f)) { row.forEach { f -> Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) { NameText(f.title, NameLook(f, NameFx.PLAIN), 34f, Nn.Tx); NameText("Rexxaply Ninokuu 27", NameLook(f, NameFx.SHINE), 14f, Nn.Tx) } } } }
+            }
+        }.run(8).use { it.shoot() }
+        val seen = NameFont.entries.map { f -> Screen("huruf-${f.id}", 320, 90) { Box(Modifier.fillMaxSize(), Alignment.Center) { NameText("Rexxaply", NameLook(f, NameFx.PLAIN), 40f, Nn.Tx) } }.run(4).use { it.pixels().toList() } }
+        assertEquals(seen.size, seen.toSet().size)
+    }
+
+    @Test fun warnanyaBebas() {
+        Screen("nama-warna", 1000, 1300) {
+            Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.SpaceBetween) {
+                pairs.filter { it.second.special }.forEach { (f, x) -> Row(Modifier.weight(1f)) { for (k in listOf(0, 2, 4, 6)) Box(Modifier.weight(1f)) { NameText("Rexxaply", NameLook(f, x, x.ready[k]), 34f, Nn.Tx) } } }
+            }
+        }.run(16).use { it.shoot() }
+    }
+
     @Test fun pengaturan() {
         mine(NameLook(NameFont.SWEET, NameFx.SHINE, 0xFFD36B, 0xFF5FA8))
         for (w in listOf(1440, 420)) Screen("nama-atur-$w", w, 900) { CompositionLocalProvider(LocalNavigator provides remember { Navigator() }) { LooksContent {} } }.run(20).use { s ->
             if (w == 1440) s.click(759f, 29f).run(20).shoot() else s.click(304f, 586f).run(20).shoot()
         }
-        Screen("nama-atur-chat", 420, 760) { Box(Modifier.fillMaxSize().background(Color(0xFF0B1018)).padding(10.dp), Alignment.TopCenter) { ChatOptions() } }.run(16).use { it.shoot(); it.click(200f, 130f).run(20).shoot("nama") }
+        Screen("nama-atur-chat", 420, 760) { Box(Modifier.fillMaxSize().background(Color(0xFF0B1018)).padding(10.dp), Alignment.TopCenter) { ChatOptions() } }.run(16).use { it.shoot(); it.click(200f, 130f).run(20).shoot("nama"); it.click(160f, 282f).run(20).shoot("efek"); it.click(232f, 282f).run(20).shoot("warna") }
     }
 }

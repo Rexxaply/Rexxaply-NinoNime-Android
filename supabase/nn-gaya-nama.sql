@@ -1,14 +1,10 @@
 -- Gaya nama: huruf, efek, dan warna nama pengguna; terlihat oleh semua orang di chat, komentar, profil, dan Top Leaderboard (HP dan PC).
--- Bentuk isinya "huruf:efek:WARNA1:WARNA2", mis. "komik:api:FFD36B:FF7A45". NULL = nama biasa.
+-- Bentuk isinya "huruf:efek:WARNA:WARNA", mis. "komik:api:FFE58A:FF9A22:F0401A" (2 sampai 5 warna). NULL = nama biasa.
 -- Hanya menambah satu kolom dan fungsi baru; fungsi yang sudah ada tidak berubah. Aman dijalankan berulang.
 
 alter table public.nn_profiles add column if not exists name_look text;
-do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'nn_profiles_name_look_ok') then
-    alter table public.nn_profiles add constraint nn_profiles_name_look_ok
-      check (name_look is null or name_look ~ '^[a-z]{3,10}:[a-z]{3,10}:[0-9A-F]{6}:[0-9A-F]{6}$');
-  end if;
-end $$;
+alter table public.nn_profiles drop constraint if exists nn_profiles_name_look_ok;
+alter table public.nn_profiles add constraint nn_profiles_name_look_ok check (name_look is null or name_look ~ '^[a-z]{3,10}:[a-z]{3,10}(:[0-9A-F]{6}){2,5}$');
 
 -- Level paling rendah untuk tiap efek. Mengubah angkanya di sini langsung berlaku di aplikasi, tanpa rilis baru.
 create or replace function public.nn_name_fx() returns jsonb language sql immutable set search_path = public as $$
@@ -38,8 +34,8 @@ declare uid uuid := auth.uid(); v text := nullif(trim(coalesce(p_look, '')), '')
 begin
   if uid is null then return json_build_object('ok', false, 'error', 'Belum masuk.'); end if;
   if v is not null then
-    if v !~ '^[a-z]{3,10}:[a-z]{3,10}:[0-9A-F]{6}:[0-9A-F]{6}$'
-       or split_part(v, ':', 1) not in ('biasa', 'tegas', 'komik', 'manis', 'santai', 'spidol', 'kode', 'klasik', 'poster') then
+    if v !~ '^[a-z]{3,10}:[a-z]{3,10}(:[0-9A-F]{6}){2,5}$'
+       or split_part(v, ':', 1) not in ('biasa', 'tempo', 'sakura', 'jelly', 'modern', 'medieval', 'pixel', 'vampir', 'monkey', 'mainframe', 'headbang', 'journal', 'tegas', 'komik', 'manis', 'santai', 'spidol', 'kode', 'klasik', 'poster') then
       return json_build_object('ok', false, 'error', 'Gaya nama ini tidak dikenal.');
     end if;
     fx := split_part(v, ':', 2); need := (public.nn_name_fx() ->> fx)::int;

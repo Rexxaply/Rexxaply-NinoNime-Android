@@ -125,6 +125,8 @@ private class NameGear {
         val spans = ArrayList<Float>(); val list = ArrayList<String>(); var x = 0f; var plain = true
         for (i in 0 until end) {
             val r = l.getBoundingBox(i); val a = r.left - left; val b = r.right - left
+            // huruf yang terpotong tidak punya tempat lagi di barisnya
+            if (l.hasVisualOverflow && i > 0 && !joins(text, i) && (b - a < .5f || a > x + 1.5f)) break
             // emoji dan huruf gabungan memakai beberapa karakter untuk satu gambar
             if (list.isNotEmpty() && (joins(text, i) || b - x < .5f && b >= x - 1f)) { list[list.size - 1] += text[i].toString(); if (b > x) { spans[spans.size - 1] = b; x = b } } else { if (a < x - 1.5f) plain = false; spans += a; spans += b; list += text[i].toString(); x = b }
         }

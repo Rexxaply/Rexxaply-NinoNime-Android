@@ -14,6 +14,9 @@ internal object NameFonts {
     fun of(f: NameFont): FontFamily? {
         val file = when (f) {
             NameFont.PLAIN -> return null
+            NameFont.TEMPO -> "zilla_slab"; NameFont.SAKURA -> "cherry_bomb_one"; NameFont.JELLY -> "chicle"; NameFont.MODERN -> "museo_moderno"
+            NameFont.MEDIEVAL -> "kastil_piksel"; NameFont.PIXEL -> "pixelify_sans"; NameFont.VAMPIRE -> "sinistre"; NameFont.MONKEY -> "playpen_sans"
+            NameFont.MAINFRAME -> "orbitron"; NameFont.HEADBANG -> "new_rocker"; NameFont.JOURNAL -> "kalam"
             NameFont.BOLD -> "anton_regular"; NameFont.COMIC -> "bangers"; NameFont.SWEET -> "lobster"; NameFont.BRUSH -> "pacifico"
             NameFont.MARKER -> "permanent_marker"; NameFont.CODE -> "space_mono_bold"; NameFont.CLASSIC -> "abril_fatface"; NameFont.POSTER -> "bebas_neue"
         }
