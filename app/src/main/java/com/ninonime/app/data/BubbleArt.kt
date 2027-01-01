@@ -27,6 +27,9 @@ object BubbleArt {
     private fun sway(t: Float, every: Float, shift: Float = 0f) = sin(TAU * (t / every + shift))
     private fun bell(u: Float) = sin(PI.toFloat() * u.coerceIn(0f, 1f)).coerceIn(0f, 1f)
 
+    /** 1 di tepi bubble, turun sampai seperempatnya di tengah tempat tulisannya berada. */
+    private fun rim(x: Float, y: Float, w: Float, h: Float): Float = (1f - minOf(x, w - x, y, h - y).coerceAtLeast(0f) / 12f).coerceIn(.24f, 1f)
+
     private fun oval(p: WallPen, x: Float, y: Float, rx: Float, ry: Float, color: Int, a: Float = 1f, turn: Float = 0f) {
         val c = cos(turn); val s = sin(turn)
         p.area(FloatArray(36) { i -> val g = (i / 2) * TAU / 18; val ox = cos(g) * rx; val oy = sin(g) * ry; if (i % 2 == 0) x + ox * c - oy * s else y + ox * s + oy * c }, color, a)
@@ -155,10 +158,10 @@ object BubbleArt {
             }
             BubbleFeat.RAIN -> {
                 for (i in 0 until (w / 26f).toInt().coerceIn(3, 11)) p.glow(rnd(i, 5) * w, h * (.55f + .5f * rnd(i, 6)), 10f + 12f * rnd(i, 7), intArrayOf(0xFFB36B, 0x7FD0FF, 0xFF8FA3)[i % 3], .20f + .05f * sway(t, 4f, rnd(i, 8)))
-                for (i in 0 until (w * h / 300f).toInt().coerceIn(8, 60)) p.dot(rnd(i, 9) * w, rnd(i, 10) * h, .5f + .8f * rnd(i, 11), 0xDDF1FF, .26f)
+                for (i in 0 until (w * h / 300f).toInt().coerceIn(8, 60)) { val x = rnd(i, 9) * w; val y = rnd(i, 10) * h; p.dot(x, y, .5f + .8f * rnd(i, 11), 0xDDF1FF, .28f * rim(x, y, w, h)) }
                 for (i in 0 until (w / 30f).toInt().coerceIn(2, 9)) { // tetes yang meluncur tersendat di kaca
                     val u = turn(t, 4.5f + 4f * rnd(i, 12), rnd(i, 13)); val z = u + .05f * sin(u * TAU * 3f); val x = (i + .2f + .6f * rnd(i, 14)) * w / (w / 30f).toInt().coerceIn(2, 9); val y = z * (h + 16f) - 6f
-                    p.line(x, y - 15f * bell(u) - 2f, x, y, 1.100f, 0xDDF1FF, .22f); p.dot(x, y, 1.900f, 0xE9F7FF, .62f); p.dot(x - .5f, y - .6f, .6f, 0xFFFFFF, .9f)
+                    val a = rim(x, y, w, h); p.line(x, y - 15f * bell(u) - 2f, x, y, 1.100f, 0xDDF1FF, .22f * a); p.dot(x, y, 1.900f, 0xE9F7FF, .62f * a); p.dot(x - .5f, y - .6f, .6f, 0xFFFFFF, .9f * a)
                 }
             }
             BubbleFeat.STORM -> {

@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.app.ui.common.LocalPageTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -106,7 +107,7 @@ private fun StaffCard(s: StaffMember, modifier: Modifier) = PersonRow(modifier) 
 
 @Composable
 private fun PersonRow(modifier: Modifier, content: @Composable RowScope.() -> Unit) =
-    Row(modifier.height(TALL.dp).clip(RoundedCornerShape(LocalMetrics.current.radius.dp)).background(Nn.S1), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, content)
+    Row(modifier.height(TALL.dp).clip(RoundedCornerShape(LocalMetrics.current.radius.dp)).background(LocalPageTone.current.card), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, content)
 
 @Composable
 private fun Face(url: String, name: String) = Cover(url, name, 68f, Modifier.width(68.dp).fillMaxHeight())

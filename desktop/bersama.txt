@@ -219,3 +219,10 @@ ui/common/ChatSetup.kt
 data/TitleKey.kt
 data/ChatShare.kt
 ui/common/ShareCard.kt
+data/AnimeLists.kt
+data/CoverTone.kt
+data/SceneLogic.kt
+data/SceneSearch.kt
+ui/common/ListParts.kt
+ui/common/SceneFind.kt
+ui/common/ToneParts.kt

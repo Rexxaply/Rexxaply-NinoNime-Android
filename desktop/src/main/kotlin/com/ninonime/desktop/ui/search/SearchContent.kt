@@ -1,5 +1,8 @@
 package com.ninonime.desktop.ui.search
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,14 +32,14 @@ import com.ninonime.desktop.ui.common.Notice
 @Composable
 fun SearchContent(result: SearchResult, categories: List<ContentCategory>, onOpen: (Anime) -> Unit) {
     val m = LocalMetrics.current
-    val grid = rememberLazyGridState()
+    val grid = rememberLazyGridState(); var scene by remember { mutableStateOf(false) }
     LaunchedEffect(result) {      // muat lanjutan begitu tinggal dua baris lagi
         snapshotFlow { grid.layoutInfo.run { totalItemsCount > 0 && (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - 2 * m.posters.count } && result.more && !result.loading && !result.failed }
             .collect { if (it) result.next() }
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = m.pad.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SearchField(remember { HomeStore.hot.orEmpty().take(6).map { it.title } }, Modifier.padding(top = 4.dp, bottom = 2.dp))
+            SearchField(remember { HomeStore.hot.orEmpty().take(6).map { it.title } }, Modifier.padding(top = 4.dp, bottom = 2.dp), onImage = { scene = true })
             SearchFilters(categories)
             Text(titleOf(result.key), fontSize = m.h2.sp, fontWeight = FontWeight.Bold)
             when {
@@ -46,6 +49,7 @@ fun SearchContent(result: SearchResult, categories: List<ContentCategory>, onOpe
             }
         }
         VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
+        if (scene) ScenePanel({ scene = false }, onOpen)
     }
 }
 

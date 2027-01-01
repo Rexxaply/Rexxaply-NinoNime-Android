@@ -64,7 +64,7 @@ import kotlinx.coroutines.delay
  * [examples] = judul contoh; [comics] = kolom milik Jelajah Ninokuu.
  */
 @Composable
-fun SearchField(examples: List<String>, modifier: Modifier = Modifier, comics: Boolean = false) {
+fun SearchField(examples: List<String>, modifier: Modifier = Modifier, comics: Boolean = false, onImage: (() -> Unit)? = null) {
     val nav = LocalNavigator.current
     val src = remember { MutableInteractionSource() }
     val focus = remember { FocusRequester() }
@@ -93,6 +93,7 @@ fun SearchField(examples: List<String>, modifier: Modifier = Modifier, comics: B
                 )
             }
             if (text.isNotEmpty()) IconBtn("x", "Hapus pencarian", tint = Nn.Mu, size = 42.dp) { type(""); runCatching { focus.requestFocus() } }
+            if (onImage != null) IconBtn("image", "Cari dari gambar", tint = Nn.Gold, size = 42.dp, onClick = onImage)
         }
     }
 }

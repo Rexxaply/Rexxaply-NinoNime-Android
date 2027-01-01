@@ -1,5 +1,13 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.desktop.ui.favorites.ListArt
+import com.ninonime.desktop.ui.common.Panel
+import com.ninonime.desktop.ui.common.GhostButton
+import com.ninonime.app.ui.common.ListPicker
+import com.ninonime.app.data.AnimeLists
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,10 +67,13 @@ fun DetailScreen(start: Anime, fromComic: Boolean = false) {
         need = { t -> scope.launch { need(t) } },
         reload = { t -> t.data?.let { scope.launch { x.refresh(model.anime, it) } } },
     )
+    val listable = model.full && AnimeLists.fits(model.anime); var listing by remember { mutableStateOf(false) }
+    LaunchedEffect(listable) { if (listable && AnimeLists.lists == null) AnimeLists.load() }
     val deck = remember(scope) { LiveDeck(scope) }
     DetailContent(
         DetailData(model.anime, model.episodes, model.thumbs, model.related, model.error, WatchHistory.entries.firstOrNull { it.animeId == start.id }),
         nav::open, act, DetailMore.of(x, manga, opening), if (room != null) InfoTab.COMMENTS else null, deck,
-        comments = { eps -> CommentSection(model.anime, eps.all.asReversed(), room ?: 0) }, save = { SaveButton(model.anime) },
+        comments = { eps -> CommentSection(model.anime, eps.all.asReversed(), room ?: 0) }, save = { SaveButton(model.anime); if (listable) GhostButton("Koleksi", icon = "layers", active = AnimeLists.lists.orEmpty().any { start.id in it.ids }) { listing = true } },
     )
+    if (listing) Panel("Masukkan ke koleksi", { listing = false }) { ListPicker(model.anime, ListArt, Modifier.fillMaxWidth()) }
 }

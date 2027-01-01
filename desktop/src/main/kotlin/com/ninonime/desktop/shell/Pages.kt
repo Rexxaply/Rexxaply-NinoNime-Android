@@ -1,5 +1,6 @@
 package com.ninonime.desktop.shell
 
+import com.ninonime.desktop.ui.favorites.ListScreen
 import com.ninonime.desktop.ui.party.RoadmapScreen
 import com.ninonime.desktop.ui.party.RecapScreen
 import androidx.compose.animation.AnimatedContent
@@ -72,6 +73,7 @@ fun Pages(nav: Navigator) {
                     Route.Discuss -> DiscussScreen()
                     is Route.Thread -> ThreadScreen(route.id)
                     is Route.Person -> PersonScreen(route.voice, route.id)
+                    is Route.AnimeList -> ListScreen(route.id)
                     is Route.Recap -> RecapScreen(route.friend)
                     Route.Roadmap -> RoadmapScreen()
                     is Route.Settings -> SettingScreen(route.page)
@@ -87,4 +89,4 @@ fun Pages(nav: Navigator) {
     }
 }
 
-private fun Route.key(): String = when (this) { is Route.Detail -> "tumpuk-${anime.id}"; is Route.Browse -> "tumpuk-$kind-$q"; Route.Phone -> "tumpuk-hp"; Route.Leaders -> "tumpuk-peringkat"; is Route.Recap -> "tumpuk-rekap-$friend"; Route.Roadmap -> "tumpuk-peta"; Route.Discuss -> "tumpuk-diskusi"; is Route.Thread -> "tumpuk-diskusi-$id"; is Route.Person -> "tumpuk-orang-$voice-$id"; is Route.Settings -> "tumpuk-atur-$page"; is Route.Comic -> "tumpuk-komik-$src-$id"; else -> toString() }
+private fun Route.key(): String = when (this) { is Route.Detail -> "tumpuk-${anime.id}"; is Route.Browse -> "tumpuk-$kind-$q"; Route.Phone -> "tumpuk-hp"; Route.Leaders -> "tumpuk-peringkat"; is Route.AnimeList -> "tumpuk-koleksi-$id"; is Route.Recap -> "tumpuk-rekap-$friend"; Route.Roadmap -> "tumpuk-peta"; Route.Discuss -> "tumpuk-diskusi"; is Route.Thread -> "tumpuk-diskusi-$id"; is Route.Person -> "tumpuk-orang-$voice-$id"; is Route.Settings -> "tumpuk-atur-$page"; is Route.Comic -> "tumpuk-komik-$src-$id"; else -> toString() }

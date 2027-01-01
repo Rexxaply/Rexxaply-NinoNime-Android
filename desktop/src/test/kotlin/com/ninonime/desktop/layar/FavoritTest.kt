@@ -1,5 +1,22 @@
 package com.ninonime.desktop.layar
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.dp
+import com.ninonime.app.data.AnimeList
+import com.ninonime.app.data.AnimeLists
+import com.ninonime.app.data.SavedItem
+import com.ninonime.app.data.Scene
+import com.ninonime.app.ui.common.ListEditor
+import com.ninonime.app.ui.common.ListPicker
+import com.ninonime.app.ui.common.SceneFind
+import com.ninonime.app.ui.common.ScenePhoto
+import com.ninonime.desktop.nav.Route
+import com.ninonime.desktop.ui.common.Panel
+import com.ninonime.desktop.ui.favorites.ListArt
+import com.ninonime.desktop.ui.favorites.ListScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import com.ninonime.app.data.Anime
@@ -61,6 +78,28 @@ class FavoritTest {
         for ((w, h) in listOf(1440 to 1000, 420 to 900)) favorit("favorit-unduhan-$w", w, h, 2).use { it.run(24).shoot() }
         FavoritesView.findDownloads = Sample.related[1].title.take(8); favorit("favorit-unduhan-cari", 1440, 700, 2).use { it.run(24).shoot() }
         FavoritesView.findDownloads = "zzz"; favorit("favorit-unduhan-nihil", 1440, 700, 2).use { it.run(24).shoot() }
+    }
+
+    /** Koleksi buatan sendiri: rak di Favorit, pembuatnya, isinya, dan pemilihnya di Info. */
+    @Test fun koleksiBuatan() {
+        fun cover(i: Int) = "https://contoh/${i + 40}.png"
+        val lists = listOf(AnimeList(1, "Tonton saat hujan", 2, List(4, ::cover), (1..9).toSet()), AnimeList(2, "Isekai yang tidak membosankan", 4, listOf(cover(5), cover(6)), setOf(11, 12)), AnimeList(3, "Movie", 3, listOf(cover(7)), setOf(20)), AnimeList(4, "Nanti malam", 0, emptyList(), emptySet()))
+        favorit("koleksi-kosong", 1440, 800, 0).use { AnimeLists.sample(emptyList(), emptyMap()); it.run(20).shoot() }
+        AnimeLists.sample(lists, mapOf(1L to List(9) { SavedItem(1300 + it, Sample.related[it].title, cover(it), false, 0, sourceId = "contoh") }, 4L to emptyList()))
+        for ((w, h) in listOf(1440 to 900, 420 to 800)) favorit("koleksi-rak-$w", w, h, 0).use { it.run(20).shoot() }
+        fun halaman(name: String, w: Int, h: Int, id: Long) = Navigator().let { nav -> nav.go(Route.AnimeList(id)); Screen(name, w, h) { CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { ListScreen(id) } } } } }
+        for ((w, h) in listOf(1440 to 900, 420 to 800)) halaman("koleksi-isi-$w", w, h, 1).use { it.run(20).shoot() }
+        halaman("koleksi-nihil", 1100, 640, 4).use { it.run(20).shoot() }
+        Screen("koleksi-pilih", 620, 600) { CompositionLocalProvider(LocalNavigator provides Navigator()) { Panel("Masukkan ke koleksi", {}) { ListPicker(Sample.related[0].copy(id = 11), ListArt, Modifier.fillMaxWidth()) } } }.use { it.run(20).shoot() }
+        Screen("koleksi-baru", 620, 420) { CompositionLocalProvider(LocalNavigator provides Navigator()) { Panel("Ubah koleksi", {}) { ListEditor(lists[0]) {} } } }.use { it.run(20).shoot() }
+        AnimeLists.forget()
+    }
+
+    @Test fun cariDariGambar() {
+        fun adegan(i: Int, sure: Int, ep: String) = Scene(i, listOf(Sample.related[i].title), ep, 663.0 + i * 90, 665.0, sure, "https://contoh/${5000 + i}.png", false)
+        val foto = ScenePhoto(ImageBitmap(960, 540), ByteArray(1))
+        fun kotak(name: String, photo: ScenePhoto?, l: List<Scene>) = Screen(name, 640, 720) { CompositionLocalProvider(LocalNavigator provides Navigator()) { Panel("Cari dari gambar", {}, 560.dp) { SceneFind(photo, ListArt, Modifier.heightIn(max = 580.dp), onPaste = {}, onChoose = {}, onOpen = {}, onType = {}, find = { l }) } } }.use { it.run(20).shoot() }
+        kotak("gambar-ajak", null, emptyList()); kotak("gambar-hasil", foto, listOf(adegan(1, 97, "5"), adegan(2, 84, ""), adegan(3, 71, "12"))); kotak("gambar-ragu", foto, listOf(adegan(4, 78, "1"))); kotak("gambar-nihil", foto, emptyList())
     }
 
     /** Sumber tercepat tampil dulu; yang menyusul digabung tanpa mengosongkan daftar, dan tanda memuatnya hilang di akhir. */

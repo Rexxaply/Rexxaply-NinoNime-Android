@@ -1,3 +1,8 @@
+Baru: Buat koleksi animemu sendiri di Favorit. Beri nama dan warna, lalu masukkan judul lewat tombol Koleksi di halaman Info
+Baru: Warna halaman Info mengikuti sampul judulnya
+Baru: Cari anime dari tangkapan layar lewat tombol gambar di halaman Cari. Judul, episode, dan menitnya langsung ketemu
+Baru: Minta NinoBot saran dari tontonanmu, tulis /rek riwayatku di Chat Publik
+Perbaikan: Kartu anime di chat selebar bubblenya, dan tetes di bubble Rainy Day tidak lagi menutupi tulisan
 Baru: Rekomendasikan anime di Chat Publik. Cari judulnya, kirim sebagai kartu, dan temanmu tinggal mengkliknya untuk melihat atau langsung menonton episodenya
 Baru: 16 bubble chat gratis yang bergerak, terbuka lewat pencapaian seperti menonton 10 episode atau login 7 hari berturut-turut. Contoh percakapannya bisa dilihat dulu di pengaturan chat
 Baru: Buat latar chatmu sendiri dari warna, pola, dan gerakan pilihanmu, atau pakai foto dari PC

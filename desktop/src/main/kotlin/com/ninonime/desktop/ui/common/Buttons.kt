@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.common
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,17 +33,17 @@ private val Round = RoundedCornerShape(14.dp)
 
 /** Tombol merah untuk satu tindakan utama di tiap halaman. */
 @Composable
-fun MainButton(text: String, modifier: Modifier = Modifier, icon: String? = null, busy: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+fun MainButton(text: String, modifier: Modifier = Modifier, icon: String? = null, busy: Boolean = false, enabled: Boolean = true, fill: Color = Nn.Red, ink: Color = Color.White, onClick: () -> Unit) {
     val m = LocalMetrics.current
     val src = remember { MutableInteractionSource() }
     val on = enabled && !busy
-    val bg by animateColorAsState(if (!on) Nn.Red.copy(alpha = .45f) else if (src.hovered()) Nn.RedHover else Nn.Red)
+    val bg by animateColorAsState(if (!on) fill.copy(alpha = .45f) else if (!src.hovered()) fill else if (fill == Nn.Red) Nn.RedHover else lerp(fill, Color.White, .14f))
     Row(
         modifier.height(m.button.dp).press(src, Round, on, onClick = onClick).background(bg).padding(horizontal = 26.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(18.dp), Color.White, 2.dp) else if (icon != null) Ic(icon, size = 18.dp, tint = Color.White)
-        Text(text, color = Color.White, fontSize = m.text.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (busy) CircularProgressIndicator(Modifier.size(18.dp), ink, 2.dp) else if (icon != null) Ic(icon, size = 18.dp, tint = ink)
+        Text(text, color = ink, fontSize = m.text.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

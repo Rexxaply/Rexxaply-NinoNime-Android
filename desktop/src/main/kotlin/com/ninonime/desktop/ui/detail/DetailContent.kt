@@ -1,5 +1,8 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.app.ui.common.LocalPageTone
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.gestures.Orientation
@@ -78,7 +81,8 @@ fun DetailContent(
     val page = remember(list, wide) { PageScroll(list, side.takeIf { wide }) }
     // dibuka dari sebuah diskusi: langsung ke komentarnya
     LaunchedEffect(Unit) { if (start != null) list.scrollToItem(tabAt) }
-    Box(Modifier.fillMaxSize()) {
+    val tone = rememberPageTone(d.anime)
+    CompositionLocalProvider(LocalPageTone provides tone) { Box(Modifier.fillMaxSize().background(tone.back)) {
         Box(Modifier.fillMaxSize().scrollable(page, Orientation.Vertical, reverseDirection = true)) {
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(m.section.dp), userScrollEnabled = false) {
                 item("kepala") { DetailHeader(d, eps, scrolled, act, more.manga, save) }
@@ -106,7 +110,7 @@ fun DetailContent(
         }
         VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
         viewing?.let { BigPicture(it) { viewing = null } }
-    }
+    } }
 }
 
 /** Menaruh kolom info tepat di bawah kepala halaman, lalu menahannya di atas saat kepalanya sudah lewat. Yang menggulirnya [PageScroll]. */

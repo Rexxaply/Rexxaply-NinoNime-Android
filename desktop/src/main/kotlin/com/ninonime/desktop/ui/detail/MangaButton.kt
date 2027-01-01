@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.app.ui.common.LocalPageTone
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +41,7 @@ internal fun MangaCard(v: MangaView, modifier: Modifier = Modifier, onClick: () 
     val m = LocalMetrics.current
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape((m.radius * 1.1f).dp)
-    val bg by animateColorAsState(if (src.hovered()) Nn.S2 else Nn.S1)
+    val bg by animateColorAsState(if (src.hovered()) Nn.S2 else LocalPageTone.current.card)
     Row(modifier.fillMaxWidth().press(src, shape, !v.busy, onClick = onClick).background(bg).border(1.dp, Nn.Gold.copy(alpha = .4f), shape).padding(10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(56.dp, 80.dp).background(Nn.S2, RoundedCornerShape(8.dp))) { Cover(v.rel.cover, null, 56f, Modifier.fillMaxSize()) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {

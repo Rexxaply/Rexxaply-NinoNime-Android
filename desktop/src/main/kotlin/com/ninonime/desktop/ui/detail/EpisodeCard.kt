@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.app.ui.common.LocalPageTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +48,7 @@ fun EpisodeCard(d: DetailData, eps: EpisodeList, n: Int, width: Float, onClick: 
     val title = info?.title?.takeIf { it.isNotBlank() && !it.equals(label, true) }
     val ago = remember(a, n, info) { epAirTime(a, n, info?.aired)?.let { (System.currentTimeMillis() - it) / 3_600_000 }?.takeIf { it >= 0 }?.let { agoText(it) } }
     Column(Modifier.fillMaxWidth().press(src, shape, onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(Nn.S1), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(LocalPageTone.current.card), contentAlignment = Alignment.Center) {
             val thumb = d.thumbs[n].orEmpty()
             if (thumb.isNotEmpty()) Cover(thumb, null, width, Modifier.fillMaxSize()) else SoftBackdrop(coverOf(a), Modifier.fillMaxSize())
             if (thumb.isEmpty() || src.hovered()) Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .4f)))

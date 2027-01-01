@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.app.ui.common.LocalPageTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
@@ -46,10 +46,10 @@ import com.ninonime.desktop.ui.common.tilt
 /** Sampul utuh, judul, keterangan, tombol, dan sinopsis di atas latar buram yang ikut bergerak saat digulir. */
 @Composable
 fun DetailHeader(d: DetailData, eps: EpisodeList, scrolled: () -> Float, act: DetailActions, manga: MangaView?, save: @Composable () -> Unit) {
-    val m = LocalMetrics.current
+    val m = LocalMetrics.current; val tone = LocalPageTone.current
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         SoftBackdrop(d.anime.backdrop.ifEmpty { coverOf(d.anime) }, Modifier.matchParentSize().graphicsLayer { scaleX = 1.15f; scaleY = 1.15f; translationY = (scrolled() * .4f).dp.toPx() })
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Nn.Bg.copy(alpha = .55f), Nn.Bg.copy(alpha = .8f), Nn.Bg))))
+        Box(Modifier.matchParentSize().background(tone.fade))
         val shape = RoundedCornerShape((m.radius * 1.2f).dp)
         val poster = @Composable { Box(Modifier.width(m.detailPoster.dp).aspectRatio(2f / 3f).tilt(shape, 4f)) { Cover(coverOf(d.anime), "Sampul ${d.anime.title}", m.detailPoster, Modifier.fillMaxSize()) } }
         BackPill(Modifier.padding(start = m.pad.dp, top = 12.dp))
@@ -65,7 +65,7 @@ fun DetailHeader(d: DetailData, eps: EpisodeList, scrolled: () -> Float, act: De
 @Composable
 private fun DetailText(d: DetailData, eps: EpisodeList, act: DetailActions, manga: MangaView?, save: @Composable () -> Unit) {
     val m = LocalMetrics.current
-    val a = d.anime
+    val a = d.anime; val tone = LocalPageTone.current
     val align = if (m.compact) TextAlign.Center else TextAlign.Start
     val side = if (m.compact) Alignment.CenterHorizontally else Alignment.Start
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = side) {
@@ -73,7 +73,7 @@ private fun DetailText(d: DetailData, eps: EpisodeList, act: DetailActions, mang
         MetaLine(a, m.small)
         if (d.error != null) LinkText("${d.error} Coba lagi", icon = "refresh", onClick = act.retry)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, side), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MainButton(eps.playLabel(d.last?.episode), icon = "play") { act.play(d.last?.episode?.takeIf { it in eps.all } ?: eps.all.firstOrNull() ?: 1) }
+            MainButton(eps.playLabel(d.last?.episode), icon = "play", fill = tone.button, ink = tone.onButton) { act.play(d.last?.episode?.takeIf { it in eps.all } ?: eps.all.firstOrNull() ?: 1) }
             save()
             if (manga != null) MangaButton(manga, act.manga)
         }

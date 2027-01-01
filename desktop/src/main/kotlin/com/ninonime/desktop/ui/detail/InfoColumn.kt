@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.app.ui.common.LocalPageTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +53,7 @@ internal fun factsOf(a: Anime, about: AnimeAbout?): List<Pair<String, String>> =
 @Composable
 internal fun InfoColumn(a: Anime, more: DetailMore, act: DetailActions) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
     val m = LocalMetrics.current
-    Column(Modifier.fillMaxWidth().background(Nn.S1, RoundedCornerShape((m.radius * 1.1f).dp)).padding(16.dp), Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.fillMaxWidth().background(LocalPageTone.current.card, RoundedCornerShape((m.radius * 1.1f).dp)).padding(16.dp), Arrangement.spacedBy(13.dp)) {
         factsOf(a, more.about).forEach { (k, v) -> Fact(k, v) }
         Genres(a.genres)
     }
@@ -65,7 +66,7 @@ internal fun InfoColumn(a: Anime, more: DetailMore, act: DetailActions) = Column
 @Composable
 internal fun InfoStrip(a: Anime, more: DetailMore) {
     val m = LocalMetrics.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).background(Nn.S1, RoundedCornerShape((m.radius * 1.1f).dp)).padding(16.dp), Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).background(LocalPageTone.current.card, RoundedCornerShape((m.radius * 1.1f).dp)).padding(16.dp), Arrangement.spacedBy(13.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             factsOf(a, more.about).filter { it.first != "Judul lain" }.forEach { (k, v) -> Box(Modifier.widthIn(max = 260.dp)) { Fact(k, v) } }
         }
@@ -95,7 +96,7 @@ private fun Genres(genres: List<String>) {
 private fun SideLink(r: RelatedAnime, busy: Boolean, onClick: () -> Unit) {
     val m = LocalMetrics.current
     val src = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().press(src, RoundedCornerShape((m.radius * .9f).dp), !busy, onClick = onClick).background(if (src.hovered()) Nn.S2 else Nn.S1).padding(9.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().press(src, RoundedCornerShape((m.radius * .9f).dp), !busy, onClick = onClick).background(if (src.hovered()) Nn.S2 else LocalPageTone.current.card).padding(9.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
         Box(Modifier.size(42.dp, 60.dp)) { Cover(r.cover, null, 42f, Modifier.fillMaxSize()) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(if (r.relation == "Prequel") "Sebelumnya" else "Lanjutannya", fontSize = (m.small - 1).sp, color = Nn.RedT, fontWeight = FontWeight.Bold)

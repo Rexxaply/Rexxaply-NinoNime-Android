@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.app.ui.common.LocalPageTone
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,7 +81,7 @@ private fun SongRow(t: ThemeSong, cover: String, deck: SongDeck, modifier: Modif
     val on = deck.key == t.key
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(m.radius.dp)
-    val bg by animateColorAsState(if (src.hovered()) Nn.S2 else Nn.S1)
+    val bg by animateColorAsState(if (src.hovered()) Nn.S2 else LocalPageTone.current.card)
     val edge by animateColorAsState(if (on) Nn.Red.copy(alpha = .7f) else Nn.Line)
     val meta = rememberMeta(t, deck)
     Row(modifier.press(src, shape) { deck.press(t) }.background(bg).border(1.dp, edge, shape).padding(12.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {

@@ -117,7 +117,7 @@ private fun Body(m: ChatMsg, me: String?, theme: Int, on: BubbleEvents, modifier
         if (pic != null) PhotoArt(pic, 280.dp)
         val inside = Modifier.padding(horizontal = if (pic != null) 8.dp else 0.dp)
         if (m.text.isNotBlank()) Text(talkText(m.text, m.tags, me, paper, on::tag), inside, fontSize = 14.5.sp, lineHeight = 21.sp, color = if (paper) Paper.INK else Nn.Tx)
-        m.share?.let { s -> ShareCard(s, paper, { url, title, mod -> Cover(url, title, 50f, mod) }, inside.width(270.dp), { on.share(s, true) }) { on.share(s, false) } }
+        m.share?.let { s -> ShareCard(s, paper, { url, title, mod -> Cover(url, title, 50f, mod) }, inside.fillMaxWidth(), { on.share(s, true) }) { on.share(s, false) } }
         Text(ChatFlow.clock(m.at), inside.align(Alignment.End), fontSize = 11.5.sp, color = if (paper) Paper.MUTE else Nn.Soft.copy(alpha = .85f))
     }
 }

@@ -23,7 +23,7 @@ const DOMAIN_RE = new RegExp(`\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:${TLD})\\b(?:
 const EMAIL_RE = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
 const PHONE_RE = /(?:\+?\d[\d\s().-]{8,}\d)/g;
 // eslint-disable-next-line no-control-regex
-const CTRL_RE = /[\u0000-\u0008\u000B-\u001F\u007F​-‏‪-‮⁦-⁩]/g;
+const CTRL_RE = /[\u0000-\u0008\u000B-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 /** Masukan ke API AI: tanpa tautan, email, nomor telepon; @nama → "pengguna"; kurung sudut dibuang (tak bisa menutup pembungkus data). */
 export function cleanInput(t: string, max: number): string {
@@ -42,6 +42,22 @@ export function normalizeQuestion(q: string): string {
 export function needsContext(norm: string): boolean {
   if (norm.split(" ").filter(Boolean).length <= 3) return true;
   return /\b(tadi|itu|tersebut|barusan|lanjut|lainnya|serupa|mirip|yang ini|yang itu|dia|mereka)\b/.test(norm);
+}
+
+/** Minta saran dari riwayat tontonannya sendiri. Harus disebut terang-terangan, karena jawabannya tampil di chat publik. Jawabannya tidak pernah di-cache. */
+export function wantsTaste(norm: string): boolean {
+  return /(^|\s)(riwayat(ku|nya)?|histori(ku)?|history(ku)?|selera\s?(ku|aku|saya|gue|gw)|tontonanku)(?=\s|$)/.test(norm);
+}
+export const TASTE_EMPTY = "Riwayat tontonanmu masih sedikit, jadi belum ketahuan seleramu. Tonton minimal 3 judul dulu, atau sebutkan genre yang kamu suka ya.";
+export const TASTE_MIN = 3;
+
+/** Riwayat → blok data untuk AI: judul dan genre saja, sudah dibersihkan. Kosong bila judulnya kurang dari [TASTE_MIN]. */
+export function tasteBlock(raw: unknown): string {
+  const o = (raw ?? {}) as { titles?: unknown; genres?: unknown };
+  const list = (x: unknown, max: number, len: number) => (Array.isArray(x) ? x : []).filter((v) => typeof v === "string").map((v) => cleanInput(v, len)).filter(Boolean).slice(0, max);
+  const titles = list(o.titles, 25, 80), genres = list(o.genres, 6, 24);
+  if (titles.length < TASTE_MIN) return "";
+  return `<selera>\n${genres.length ? `Genre yang sering ditonton: ${genres.join(", ")}\n` : ""}Sudah ditonton: ${titles.join("; ")}\n</selera>\n`;
 }
 
 export async function sha256Hex(s: string): Promise<string> {

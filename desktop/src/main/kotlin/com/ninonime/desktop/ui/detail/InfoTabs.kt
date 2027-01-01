@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.app.ui.common.LocalPageTone
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -54,7 +55,8 @@ internal fun InfoTabs(tabs: List<InfoTab>, now: InfoTab, onPick: (InfoTab) -> Un
         val goal = if (to > bar.value + bar.viewportSize) to - bar.viewportSize else if (from < bar.value) from else return@LaunchedEffect
         bar.animateScrollTo(goal.coerceIn(0, bar.maxValue))
     }
-    Column(Modifier.fillMaxWidth().background(Nn.Bg)) {
+    val tone = LocalPageTone.current
+    Column(Modifier.fillMaxWidth().background(tone.back)) {
         Row(Modifier.fillMaxWidth().grabX(bar, onMove = { bar.dispatchRawDelta(-it) }) {}.horizontalScroll(bar).padding(horizontal = (m.pad - 12).coerceAtLeast(0f).dp), Arrangement.spacedBy(4.dp)) {
             tabs.forEach { t ->
                 val src = remember { MutableInteractionSource() }
@@ -63,7 +65,7 @@ internal fun InfoTabs(tabs: List<InfoTab>, now: InfoTab, onPick: (InfoTab) -> Un
                 Box(
                     Modifier.onPlaced { spots[t] = it.positionInParent().x.toInt().let { x -> x to x + it.size.width } }.height(50.dp).semantics { selected = on }.press(src, RoundedCornerShape(10.dp), role = Role.Tab) { onPick(t) }.padding(horizontal = 12.dp).drawBehind {
                         val w = size.width * grow; val h = 3.dp.toPx()
-                        drawRoundRect(Nn.Red, Offset((size.width - w) / 2, size.height - h), Size(w, h), CornerRadius(h / 2))
+                        drawRoundRect(tone.mark, Offset((size.width - w) / 2, size.height - h), Size(w, h), CornerRadius(h / 2))
                     },
                     Alignment.Center,
                 ) { Text(t.label, fontSize = (m.small + 1.5f).sp, fontWeight = FontWeight.Bold, color = if (on) Nn.Tx else if (src.hovered()) Nn.Soft else Nn.Mu, maxLines = 1) }

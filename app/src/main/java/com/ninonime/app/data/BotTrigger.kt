@@ -14,6 +14,7 @@ object BotTrigger {
     val COMMANDS = listOf(
         Command("/tanya", "Tanya NinoBot seputar anime, donghua, drama, atau film"),
         Command("/rek", "Minta rekomendasi tontonan dari NinoBot"),
+        Command("/rek riwayatku", "Saran dari genre yang sering kamu tonton"),
     )
     private val SLASH_RE = Regex("""(?:^|\s)(/[A-Za-z]{0,10})$""")
 

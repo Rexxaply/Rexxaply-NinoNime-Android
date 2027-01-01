@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.detail
 
+import com.ninonime.app.ui.common.LocalPageTone
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,7 +52,7 @@ private fun RelationCard(r: RelatedAnime, busy: Boolean, modifier: Modifier, onC
     val m = LocalMetrics.current
     val src = remember { MutableInteractionSource() }
     val near by animateFloatAsState(if (src.hovered()) 1.05f else 1f)
-    Box(modifier.height(148.dp).press(src, RoundedCornerShape((m.radius * 1.1f).dp), onClick = onClick).background(Nn.S1)) {
+    Box(modifier.height(148.dp).press(src, RoundedCornerShape((m.radius * 1.1f).dp), onClick = onClick).background(LocalPageTone.current.card)) {
         val art = r.banner.ifEmpty { r.cover }
         if (art.isNotEmpty()) MovingCover(art, 560f, false, Modifier.fillMaxSize().graphicsLayer { scaleX = near; scaleY = near })
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Nn.Bg.copy(alpha = .95f), .6f to Nn.Bg.copy(alpha = .72f), 1f to Nn.Bg.copy(alpha = .15f))))

@@ -24,6 +24,8 @@ sealed interface Route {
     data class Detail(val anime: Anime, val fromComic: Boolean = false) : Route
     /** Satu karakter, atau satu pengisi suara bila [voice]; [id] dari AniList. */
     data class Person(val voice: Boolean, val id: Int) : Route
+    /** Satu koleksi buatan sendiri. */
+    data class AnimeList(val id: Long) : Route
     /** Rekap sebulan; [friend] = username yang langsung dibandingkan. */
     data class Recap(val friend: String = "") : Route
     /** Peta jalan fitur. */

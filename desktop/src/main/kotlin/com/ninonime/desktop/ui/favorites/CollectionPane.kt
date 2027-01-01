@@ -1,5 +1,13 @@
 package com.ninonime.desktop.ui.favorites
 
+import com.ninonime.desktop.ui.common.Panel
+import com.ninonime.desktop.nav.Route
+import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.app.ui.common.ListShelf
+import com.ninonime.app.ui.common.ListEditor
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,8 +50,10 @@ internal fun CollectionPane(rows: List<SavedRow>?, failed: Boolean, onOpen: (Ani
     val v = FavoritesView
     val state = rememberLazyListState()
     val groups = remember(rows, v.filter, v.sort, v.findSaved) { Collection.groups(rows.orEmpty(), v.filter, v.sort, v.findSaved) }
+    val nav = LocalNavigator.current; var making by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy((m.gap + 6).dp)) {
+            if (v.findSaved.isBlank()) item("buatan") { ListShelf(ListArt, m.pad.dp, Modifier.padding(bottom = 10.dp), card = (m.posters.width * 1.15f).coerceIn(150f, 250f).dp, onNew = { making = true }) { nav.go(Route.AnimeList(it)) } }
             item("kepala") { Head(rows) }
             when {
                 rows == null && failed -> item("galat") { Notice("Koleksi belum bisa dimuat", "Cek internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry) }
@@ -62,6 +72,7 @@ internal fun CollectionPane(rows: List<SavedRow>?, failed: Boolean, onOpen: (Ani
             }
         }
         VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
+        if (making) Panel("Koleksi baru", { making = false }) { ListEditor(null) { making = false; nav.go(Route.AnimeList(it)) } }
     }
 }
 
@@ -72,7 +83,7 @@ private fun Head(rows: List<SavedRow>?) {
     Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Koleksi", fontSize = m.h2.sp, fontWeight = FontWeight.Bold)
+                Text("Tersimpan", fontSize = m.h2.sp, fontWeight = FontWeight.Bold)
                 val fresh = rows.orEmpty().count { it.isNew }
                 Text(if (rows == null) "Memuat…" else "${rows.size} judul" + if (fresh > 0) ", $fresh episode baru" else "", fontSize = m.small.sp, color = Nn.Mu)
             }
