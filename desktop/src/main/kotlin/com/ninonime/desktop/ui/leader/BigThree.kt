@@ -41,8 +41,10 @@ import com.ninonime.app.ui.common.NameText
 import com.ninonime.app.ui.screens.leader.Arc
 import com.ninonime.app.ui.screens.leader.FitText
 import com.ninonime.app.ui.screens.leader.LevelText
+import com.ninonime.app.ui.screens.leader.Moved
 import com.ninonime.app.ui.screens.leader.RankChip
 import com.ninonime.app.ui.screens.leader.halo
+import com.ninonime.app.ui.screens.leader.moveSlot
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.theme.Nn
@@ -56,14 +58,14 @@ import com.ninonime.desktop.ui.common.hovered
  * nama, level, label rank berlambang, lalu EXP. Tanpa kartu dan tanpa nameplate. [first] = ukuran foto juara 1; ukuran lainnya mengikutinya.
  */
 @Composable
-internal fun BigThree(items: List<LeaderEntry>, worn: Map<String, Equipped>, first: Float, modifier: Modifier = Modifier, onOpen: (String) -> Unit) =
+internal fun BigThree(items: List<LeaderEntry>, worn: Map<String, Equipped>, first: Float, modifier: Modifier = Modifier, moves: Map<String, Int> = emptyMap(), onOpen: (String) -> Unit) =
     Row(modifier.widthIn(max = (first * 5.4f).dp).fillMaxWidth(), Arrangement.spacedBy((first * .1f).dp), Alignment.Bottom) {
         // hiasan juara 1 di belakang foto juara lain
-        for (rank in listOf(2, 1, 3)) Champion(items.getOrNull(rank - 1), rank, worn, first, Modifier.weight(if (rank == 1) 1.14f else 1f).zIndex(if (rank == 1) -1f else 0f), onOpen)
+        for (rank in listOf(2, 1, 3)) Champion(items.getOrNull(rank - 1), rank, worn, first, items.getOrNull(rank - 1)?.let { moves[it.uid] }, Modifier.weight(if (rank == 1) 1.14f else 1f).zIndex(if (rank == 1) -1f else 0f), onOpen)
     }
 
 @Composable
-private fun Champion(e: LeaderEntry?, rank: Int, worn: Map<String, Equipped>, size: Float, modifier: Modifier, onOpen: (String) -> Unit) {
+private fun Champion(e: LeaderEntry?, rank: Int, worn: Map<String, Equipped>, size: Float, move: Int?, modifier: Modifier, onOpen: (String) -> Unit) {
     val first = rank == 1; val face = if (first) size else size * .75f; val fs = size * .13f * (if (first) 1f else .92f)
     val src = remember { MutableInteractionSource() }
     val grow by animateFloatAsState(if (src.hovered()) 1.06f else 1f, spring(dampingRatio = .5f, stiffness = 380f))
@@ -74,7 +76,8 @@ private fun Champion(e: LeaderEntry?, rank: Int, worn: Map<String, Equipped>, si
         Box(Modifier.padding(top = (face * .30f).dp, bottom = (face * if (first) .28f else .36f).dp).size(face.dp).then(if (first) Modifier.halo() else Modifier), Alignment.Center) {
             if (e == null) Box(Modifier.size(face.dp).background(Color.White.copy(alpha = .08f), CircleShape))
             else Face(remember(e, worn[e.uid]) { Person.of(e, worn[e.uid]) }, face, Modifier.requiredSize((face * 1.5f).dp).graphicsLayer { scaleX = grow; scaleY = grow }, Looks.moving)
-            Medal(rank, size * .13f, Modifier.align(Alignment.BottomCenter).offset(y = (size * .08f).dp))
+            val small = (size * .1f).coerceAtLeast(10.5f)
+            Moved(move, small, Modifier.align(Alignment.BottomCenter).offset(y = (size * .08f).dp + moveSlot(small)), dark = true) { Medal(rank, size * .13f, Modifier) }
         }
         Arc(medal(rank))
         if (e != null) {

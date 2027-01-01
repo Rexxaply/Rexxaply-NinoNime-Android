@@ -167,6 +167,7 @@ object WatchHistory {
     fun record(a: Anime, episode: Int, posMs: Long = 0, durMs: Long = 0, finished: Boolean = false) {
         if (a.category == ContentCategory.MATURE) { MatureLib.open(a.id); return }
         ensure()
+        if (episode <= 1 && entries.none { it.animeId == a.id }) FinishParty.begin(a.id)
         val e = WatchEntry(a.id, a.title, a.cover, a.category, a.sourceId, episode, posMs, durMs, System.currentTimeMillis(), a.sourceKey)
         entries = (listOf(e) + entries.filter { it.animeId != a.id }).take(MAX)
         val epsChanged = (finished || (durMs > 0 && posMs >= durMs * 0.9)) && watchedEps.getOrPut(a.id) { mutableSetOf() }.add(episode)

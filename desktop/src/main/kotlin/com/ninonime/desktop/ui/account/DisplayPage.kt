@@ -25,6 +25,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Chime
+import com.ninonime.app.data.ChimeEvent
+import com.ninonime.app.data.Chimes
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.Style
 import com.ninonime.app.data.Wallet
@@ -54,6 +57,13 @@ internal fun DisplayPage() = SettingsPage("Tampilan dan player", "Pilihan player
         ToggleRow("sparkle", "Animasi dekorasi", "Bingkai, nameplate, efek profil, dan label rank bergerak. Matikan kalau PC terasa berat.", Looks.moving, onChange = Looks::chooseMoving)
         ToggleRow("bookmark", "Selalu di atas", "NinoNime selalu tampil di atas aplikasi lain.", WindowControl.pinned) { WindowControl.pinned = it }
         ToggleRow("full", "Fullscreen", "Sama dengan menekan F11.", WindowControl.full) { WindowControl.full = it }
+    }
+    SettingGroup("Suara") {
+        ChimeEvent.entries.forEach { e ->
+            SettingRow("bell", e.label, if (e == ChimeEvent.entries.first()) "Diam selama video diputar." else "") {
+                PickMenu("note", Chimes.of(e).id, Chime.entries.map { it.id to it.label }, end = true) { id -> Chimes.choose(e, Chime.entries.first { it.id == id }) }
+            }
+        }
     }
     SettingGroup("Player") {
         ToggleRow("play", "Lanjut otomatis", "Episode berikutnya diputar begitu yang ini selesai.", Player.autoNext, onChange = Player::chooseAuto)

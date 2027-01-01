@@ -32,6 +32,7 @@ import com.ninonime.desktop.ui.home.HomeScreen
 import com.ninonime.desktop.ui.komik.ComicScreen
 import com.ninonime.desktop.ui.komik.ComicsScreen
 import com.ninonime.desktop.ui.leader.LeaderScreen
+import com.ninonime.desktop.ui.party.PersonScreen
 import com.ninonime.desktop.ui.link.PhoneScreen
 import com.ninonime.desktop.ui.schedule.ScheduleScreen
 import com.ninonime.desktop.ui.search.SearchScreen
@@ -68,6 +69,7 @@ fun Pages(nav: Navigator) {
                     Route.Leaders -> LeaderScreen()
                     Route.Discuss -> DiscussScreen()
                     is Route.Thread -> ThreadScreen(route.id)
+                    is Route.Person -> PersonScreen(route.voice, route.id)
                     is Route.Settings -> SettingScreen(route.page)
                     Route.Schedule -> ScheduleScreen()
                     Route.Favorites -> FavoritesScreen()
@@ -81,4 +83,4 @@ fun Pages(nav: Navigator) {
     }
 }
 
-private fun Route.key(): String = when (this) { is Route.Detail -> "tumpuk-${anime.id}"; is Route.Browse -> "tumpuk-$kind-$q"; Route.Phone -> "tumpuk-hp"; Route.Leaders -> "tumpuk-peringkat"; Route.Discuss -> "tumpuk-diskusi"; is Route.Thread -> "tumpuk-diskusi-$id"; is Route.Settings -> "tumpuk-atur-$page"; is Route.Comic -> "tumpuk-komik-$src-$id"; else -> toString() }
+private fun Route.key(): String = when (this) { is Route.Detail -> "tumpuk-${anime.id}"; is Route.Browse -> "tumpuk-$kind-$q"; Route.Phone -> "tumpuk-hp"; Route.Leaders -> "tumpuk-peringkat"; Route.Discuss -> "tumpuk-diskusi"; is Route.Thread -> "tumpuk-diskusi-$id"; is Route.Person -> "tumpuk-orang-$voice-$id"; is Route.Settings -> "tumpuk-atur-$page"; is Route.Comic -> "tumpuk-komik-$src-$id"; else -> toString() }

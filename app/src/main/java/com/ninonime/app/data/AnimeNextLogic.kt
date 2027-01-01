@@ -98,7 +98,7 @@ object AnimeNextLogic {
 
     /** Judul di sumber NinoNime adalah anime [a] di season yang sama: [EXACT], [LOOSE], atau 0. */
     fun same(a: Adaptation, title: String, alt: String = "", type: String = ""): Int {
-        if (type.isNotBlank() && type.equals("Movie", true) != a.movie || type.uppercase() in setOf("OVA", "SPECIAL", "MUSIC")) return 0
+        if (type.isNotBlank() && type.equals("Movie", true) != a.movie || type.uppercase().let { it in setOf("OVA", "SPECIAL", "MUSIC") && it != a.format }) return 0
         val cand = (listOf(title, alt) + alt.split(',', ';', '/', '|', '\n')).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val more = a.more.filter { m -> MangaMatch.letters(m).let { l -> l.length >= if (l.all { c -> c.code < 0x250 }) 8 else 4 } }
         val keys = (a.titles + more).map(::key).filter { it.isNotEmpty() }.toSet(); val letters = a.titles.map { MangaMatch.letters(it) }

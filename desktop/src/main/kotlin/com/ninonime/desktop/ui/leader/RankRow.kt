@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.LeaderRules
 import com.ninonime.app.ui.common.NameText
 import com.ninonime.app.ui.screens.leader.LevelText
+import com.ninonime.app.ui.screens.leader.Moved
 import com.ninonime.app.ui.screens.leader.RankChip
 import com.ninonime.app.ui.screens.leader.onPlate
 import com.ninonime.desktop.account.Looks
@@ -52,17 +53,17 @@ private val RowShape = RoundedCornerShape(18.dp)
  * bawah: nomornya di kotak emas, jadi tanda "Kamu" tidak perlu.
  */
 @Composable
-internal fun RankRow(who: Person, rank: Int?, exp: Long?, tile: Boolean = false, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }; val over = src.hovered(); val move = over && Looks.moving
+internal fun RankRow(who: Person, rank: Int?, exp: Long?, tile: Boolean = false, move: Int? = null, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }; val over = src.hovered(); val alive = over && Looks.moving
     val lift by animateColorAsState(if (over) Color.White.copy(alpha = .06f) else Color.White.clear())
     val mine = who.mine || tile; val plate = who.worn.nameplate
     Box(Modifier.fillMaxWidth().height(68.dp).press(src, RowShape, onClick = onClick).clip(RowShape).background(Nn.S1).border(if (mine) 2.dp else 1.dp, if (mine) Nn.Gold else if (plate != null) Color.White.copy(alpha = .09f) else Nn.Line, RowShape)) {
-        plate?.let { NameplateStrip(it, Modifier.matchParentSize(), move) }
+        plate?.let { NameplateStrip(it, Modifier.matchParentSize(), alive) }
         Row(Modifier.fillMaxSize().background(lift).padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            if (rank != null && tile) Box(Modifier.size(44.dp).background(Nn.Gold, RoundedCornerShape(12.dp)), Alignment.Center) {
+            if (rank != null && tile) MaybeMoved(move) { Box(Modifier.size(44.dp, if (move == null) 44.dp else 36.dp).background(Nn.Gold, RoundedCornerShape(12.dp)), Alignment.Center) {
                 Text("#$rank", fontSize = (LeaderRules.rankSize("$rank") + 1f).sp, fontWeight = FontWeight.Bold, color = Color(0xFF1A1200), maxLines = 1, softWrap = false)
-            } else if (rank != null) Text("$rank", Modifier.width(30.dp), fontSize = LeaderRules.rankSize("$rank").sp, fontWeight = FontWeight.Bold, color = Nn.Soft, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
-            Box(Modifier.size(56.dp), Alignment.Center) { Face(who, 42f, Modifier.requiredSize(63.dp), move) }
+            } } else if (rank != null) MaybeMoved(move) { Text("$rank", Modifier.width(30.dp), fontSize = LeaderRules.rankSize("$rank").sp, fontWeight = FontWeight.Bold, color = Nn.Soft, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, lineHeight = 20.sp) }
+            Box(Modifier.size(56.dp), Alignment.Center) { Face(who, 42f, Modifier.requiredSize(63.dp), alive) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     NameText(who.name, who.look(), 15f, Nn.Tx, Modifier.weight(1f, fill = false), style = onPlate(), lineHeight = 19.sp)
@@ -82,3 +83,6 @@ internal fun RankRow(who: Person, rank: Int?, exp: Long?, tile: Boolean = false,
         }
     }
 }
+
+@Composable
+private fun MaybeMoved(move: Int?, number: @Composable () -> Unit) = if (move == null) number() else Moved(move, 11f, content = number)

@@ -22,6 +22,8 @@ sealed interface Route {
     data class Comic(val src: String, val id: String, val title: String = "", val cover: String = "", val fromAnime: Boolean = false) : Route
     /** [fromComic] = dibuka lewat "Tonton Animenya"; halaman komiknya tepat di bawah. */
     data class Detail(val anime: Anime, val fromComic: Boolean = false) : Route
+    /** Satu karakter, atau satu pengisi suara bila [voice]; [id] dari AniList. */
+    data class Person(val voice: Boolean, val id: Int) : Route
     /** Halaman "Lihat semua"; [kind] = jenis daftar di SourceRegistry.browse, [q] = nama genre atau kode negara. */
     data class Browse(val kind: String, val q: String = "") : Route
 

@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Account
+import com.ninonime.app.data.FinishParty
 import com.ninonime.app.data.Supa
 import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.komik.ReadWindow
@@ -40,6 +41,8 @@ import com.ninonime.desktop.ui.auth.AuthStage
 import com.ninonime.desktop.ui.auth.Gate
 import com.ninonime.desktop.ui.common.ToastHost
 import com.ninonime.desktop.ui.download.PopWatch
+import com.ninonime.desktop.ui.party.ChimeWatch
+import com.ninonime.desktop.ui.party.FinishHost
 import com.ninonime.desktop.ui.player.PlayerScreen
 import com.ninonime.desktop.ui.reader.ReaderScreen
 import com.ninonime.desktop.ui.update.UpdateHost
@@ -76,9 +79,10 @@ fun App(nav: Navigator) = BoxWithConstraints(Modifier.fillMaxSize().background(N
             // pulang dari anime ke halaman komiknya: video yang masih melayang ditutup, sama dengan di HP
             LaunchedEffect(nav.backToComic) { if (nav.backToComic > 0 && Player.open) Player.close() }
             LaunchedEffect(gate) { if (gate != null) { Player.close(); Reader.close() } }
-            if (gate == null) { SocialPulse(); PopWatch() }
+            if (gate == null) { SocialPulse(); PopWatch(); ChimeWatch() }
+            if (gate == null) FinishHost { Player.close(); nav.open(it) }
             UpdateHost()
-            if (gate != null) WindowButtons(Modifier.align(Alignment.TopEnd).padding(7.dp))
+            if (gate != null || FinishParty.now != null) WindowButtons(Modifier.align(Alignment.TopEnd).padding(7.dp))
             ToastHost()
         }
     }

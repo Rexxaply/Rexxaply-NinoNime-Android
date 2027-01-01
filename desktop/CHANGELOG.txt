@@ -1,3 +1,8 @@
+Baru: Top Leaderboard Minggu Ini menunjukkan siapa yang naik dan turun dibanding minggu lalu, dan seberapa dekat kamu menyalip orang di atasmu
+Baru: Perayaan kecil saat kamu menamatkan anime, donghua, atau drama
+Baru: Karakter yang berulang tahun hari ini muncul di Beranda. Klik untuk melihat biodatanya, siapa pengisi suaranya, dan muncul di anime apa saja. Karakter dan pengisi suara di halaman Info juga bisa diklik
+Baru: Maskot NinoNime menemani halaman yang masih kosong atau belum bisa dimuat
+Baru: Suara untuk dapat koin, naik level, anime tamat, dan pesan chat. Pilih atau matikan di Tampilan dan player
 Baru: 11 huruf baru untuk gaya nama, dan warna semua efek bisa diatur sesukamu: pilih yang siap pakai, geser sendiri, atau ketik kodenya. Ada juga tombol Acak
 Baru: Gaya nama dengan 9 huruf dan 20 efek seperti Glitch, Fire, Thunder, dan Galaxy, terlihat oleh semua orang di chat, komentar, profil, dan Top Leaderboard. Atur di Dekorasi atau lewat tombol palet di atas chat
 Baru: Latar Chat Publik bisa dipilih lewat tombol palet di atas chat. Ada 9 latar, 5 di antaranya bergerak, dan pilihannya sama di HP dan PC

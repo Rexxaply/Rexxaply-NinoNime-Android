@@ -63,8 +63,12 @@ sourceSets.main {
     }
 }
 
-// Huruf gaya nama ikut .jar kodenya, bukan .jar aset: ukurannya kecil dan pembaruannya tetap ringan.
-tasks.processResources { from(rootProject.file("app/src/main/res/font")) { into("font"); exclude("poppins_bold.ttf") } }
+// Huruf gaya nama, maskot, dan suara ikut .jar kodenya, bukan .jar aset: ukurannya kecil dan pembaruannya tetap ringan.
+tasks.processResources {
+    from(rootProject.file("app/src/main/res/font")) { into("font"); exclude("poppins_bold.ttf") }
+    from(rootProject.file("app/src/main/res/drawable-nodpi")) { into("maskot"); include("maskot_*.webp") }
+    from(rootProject.file("app/src/main/res/raw")) { into("nada"); include("nada_*.wav") }
+}
 
 // Kode aplikasi dan aset besarnya dipisah jadi dua .jar. Berkas aset yang isinya sama harus sama persis di setiap build, karena pembaruan kecil
 // hanya membawa .jar kodenya (lihat dasar.ps1). Tanpa kompresi supaya pemasangnya bisa memampatkannya lebih baik.

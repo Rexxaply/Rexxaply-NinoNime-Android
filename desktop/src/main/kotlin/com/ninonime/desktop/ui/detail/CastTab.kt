@@ -1,12 +1,14 @@
 package com.ninonime.desktop.ui.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,9 +18,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,12 +30,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.AnimeExtrasLogic
 import com.ninonime.app.data.CastCharacter
+import com.ninonime.app.data.PeopleLogic
 import com.ninonime.app.data.StaffMember
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.layout.Metrics
+import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.Pill
+import com.ninonime.desktop.ui.common.hovered
+import com.ninonime.desktop.ui.common.press
 
 private const val TALL = 96
 
@@ -71,17 +80,22 @@ private fun CastPicks(staff: Boolean, lang: String, langs: List<String>, onStaff
     }
 }
 
-private val LANGS = mapOf("Japanese" to "Jepang", "English" to "Inggris", "Korean" to "Korea", "Chinese" to "Mandarin", "Spanish" to "Spanyol", "Portuguese" to "Portugis", "French" to "Prancis", "German" to "Jerman", "Italian" to "Italia", "Hebrew" to "Ibrani", "Hungarian" to "Hungaria", "Arabic" to "Arab")
-private fun langName(l: String) = LANGS[l] ?: l
+private fun langName(l: String) = PeopleLogic.language(l)
 
+/** Separuh kiri membuka halaman karakternya, separuh kanan pengisi suaranya. */
 @Composable
 private fun CharCard(c: CastCharacter, lang: String, modifier: Modifier) = PersonRow(modifier) {
-    Face(c.image, c.name)
-    Names(c.name, if (c.main) "Utama" else "Pendukung", if (c.main) Nn.RedT else Nn.Mu, TextAlign.Start, Modifier.weight(1f))
+    val nav = LocalNavigator.current
+    Half({ nav.go(Route.Person(false, c.id)) }) { Face(c.image, c.name); Names(c.name, if (c.main) "Utama" else "Pendukung", if (c.main) Nn.RedT else Nn.Mu, TextAlign.Start, Modifier.weight(1f)) }
     c.voices.firstOrNull { it.language == lang }?.let { v ->
-        Names(v.person.name, langName(v.language), Nn.Mu, TextAlign.End, Modifier.weight(1f))
-        Face(v.person.image, v.person.name)
+        Half({ nav.go(Route.Person(true, v.person.id)) }) { Names(v.person.name, langName(v.language), Nn.Mu, TextAlign.End, Modifier.weight(1f)); Face(v.person.image, v.person.name) }
     }
+}
+
+@Composable
+private fun RowScope.Half(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Row(Modifier.weight(1f).fillMaxHeight().press(src, RoundedCornerShape(LocalMetrics.current.radius.dp), onClick = onClick).background(if (src.hovered()) Nn.S2 else Color.Transparent), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, content)
 }
 
 @Composable
@@ -91,7 +105,7 @@ private fun StaffCard(s: StaffMember, modifier: Modifier) = PersonRow(modifier) 
 }
 
 @Composable
-private fun PersonRow(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
+private fun PersonRow(modifier: Modifier, content: @Composable RowScope.() -> Unit) =
     Row(modifier.height(TALL.dp).clip(RoundedCornerShape(LocalMetrics.current.radius.dp)).background(Nn.S1), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, content)
 
 @Composable

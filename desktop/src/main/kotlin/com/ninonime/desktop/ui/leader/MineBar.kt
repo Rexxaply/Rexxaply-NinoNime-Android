@@ -24,18 +24,20 @@ import com.ninonime.app.data.Equipped
 import com.ninonime.app.data.Leader
 import com.ninonime.app.data.LeaderBoard
 import com.ninonime.app.data.LeaderRules
+import com.ninonime.app.ui.screens.leader.ChaseBar
 import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.account.number
 
 /** Peringkat sendiri yang menempel di bawah daftar: satu kalimat jarak ke peringkat di atasnya, lalu barisnya. Belum masuk = tidak tampil. */
 @Composable
-internal fun MineBar(board: LeaderBoard?, worn: Map<String, Equipped>, pad: Float, onOpen: (String) -> Unit) {
+internal fun MineBar(board: LeaderBoard?, worn: Map<String, Equipped>, pad: Float, moves: Map<String, Int>, onOpen: (String) -> Unit) {
     val me = board?.me
     if (me == null && Account.profile == null) return
     val who = if (me != null) Person.of(me, worn[me.uid]) else Person.me()
     val items = board?.items.orEmpty()
-    val line = LeaderRules.mineLine(me?.rank, me?.exp ?: 0L, me?.let { m -> items.firstOrNull { it.rank == m.rank - 1 }?.exp }, items.lastOrNull()?.exp, board != null, Leader.failed, who.role, ::number)
+    val above = me?.let { m -> items.firstOrNull { it.rank == m.rank - 1 } }
+    val line = LeaderRules.mineLine(me?.rank, me?.exp ?: 0L, above?.exp, items.lastOrNull()?.exp, board != null, Leader.failed, who.role, above?.name, ::number)
     Box(
         Modifier.fillMaxWidth().drawBehind {
             // garis dan bayangan halus di atas batasnya
@@ -47,7 +49,8 @@ internal fun MineBar(board: LeaderBoard?, worn: Map<String, Equipped>, pad: Floa
     ) {
         Column(Modifier.widthIn(max = ROW_MAX.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Text(line, Modifier.padding(horizontal = 4.dp), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            RankRow(who, me?.rank, me?.exp, tile = true) { onOpen(who.uid) }
+            LeaderRules.chase(me?.rank, me?.exp ?: 0L, above?.exp)?.let { ChaseBar(it, Modifier.padding(horizontal = 4.dp)) }
+            RankRow(who, me?.rank, me?.exp, tile = true, move = moves[who.uid]) { onOpen(who.uid) }
         }
     }
 }

@@ -191,3 +191,13 @@ ui/screens/leader/RankTag.kt
 ui/screens/leader/Spotlight.kt
 ui/screens/SovTheme.kt
 ui/theme/NnIcons.kt
+data/Mascot.kt
+data/FinishRules.kt
+data/FinishParty.kt
+data/Chimes.kt
+data/BirthdayLogic.kt
+data/Birthday.kt
+ui/common/PartyParts.kt
+data/PeopleLogic.kt
+data/People.kt
+ui/common/PeopleView.kt

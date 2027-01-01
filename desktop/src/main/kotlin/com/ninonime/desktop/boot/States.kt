@@ -1,9 +1,12 @@
 package com.ninonime.desktop.boot
 
 import com.ninonime.app.data.Account
+import com.ninonime.app.data.Birthday
 import com.ninonime.app.data.Chat
+import com.ninonime.app.data.Chimes
 import com.ninonime.app.data.Cosmetics
 import com.ninonime.app.data.Exp
+import com.ninonime.app.data.FinishParty
 import com.ninonime.app.data.Leader
 import com.ninonime.app.data.Library
 import com.ninonime.app.data.MangaStart
@@ -24,9 +27,8 @@ import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.komik.KomikReadMarks
 import com.ninonime.app.data.komik.KomikSourceConfig
 import com.ninonime.app.data.source.MetadataCache
-import com.ninonime.app.ui.screens.FxClock
 import com.ninonime.app.ui.common.ChatWalls
-import com.ninonime.desktop.music.ThemePlayer
+import com.ninonime.app.ui.screens.FxClock
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Profiles
 import com.ninonime.desktop.komik.ComicCovers
@@ -34,19 +36,20 @@ import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.komik.ReadWindow
 import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.link.Link
+import com.ninonime.desktop.music.ThemePlayer
 import com.ninonime.desktop.nav.InputKind
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.social.Talk
 import com.ninonime.desktop.ui.auth.AuthCovers
 import com.ninonime.desktop.ui.common.Toasts
+import com.ninonime.desktop.ui.download.PopLast
 import com.ninonime.desktop.ui.drama.DramaModel
 import com.ninonime.desktop.ui.favorites.FavoritesModel
 import com.ninonime.desktop.ui.favorites.FavoritesView
 import com.ninonime.desktop.ui.home.HomeModel
 import com.ninonime.desktop.ui.schedule.ScheduleModel
 import com.ninonime.desktop.ui.search.SearchQuery
-import com.ninonime.desktop.ui.download.PopLast
 import com.ninonime.desktop.update.Updates
 
 /**
@@ -58,7 +61,7 @@ internal object States {
     val all: List<Any> by lazy {
         listOf(
             // aplikasi HP
-            Account, Chat, ChatWalls, Cosmetics, Exp, FxClock, KomikFacts, KomikLibrary, KomikReadMarks, KomikSourceConfig, Leader, Library, MangaStart, MentionNames, MetadataCache, NameLooks,
+            Account, Birthday, Chat, ChatWalls, Chimes, Cosmetics, Exp, FinishParty, FxClock, KomikFacts, KomikLibrary, KomikReadMarks, KomikSourceConfig, Leader, Library, MangaStart, MentionNames, MetadataCache, NameLooks,
             ScheduleCache, ShopNews, Social, Style, Supa, Wallet, WatchHistory,
             // aplikasi PC
             AuthCovers, BatchDownload, ComicCovers, Comics, DownloadPop, Downloads, DramaModel, FavoritesModel, FavoritesView, Fresh, HomeModel, InputKind, Link, Looks, Player, PopLast, Profiles,

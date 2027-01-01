@@ -49,6 +49,7 @@ object Boot {
         RemoteConfig.init(context)
         Account.loadCached()
         States.ready()                                 // sebelum pekerjaan latar pertama
+        com.ninonime.desktop.music.ChimeBox.install()
         SettingsSync.onApplied = { Player.loadPrefs(); Reader.loadPrefs(); KomikLibrary.readPrefs(true); Comics.loadSource(); com.ninonime.app.ui.common.ChatWalls.load() }
         scope.launch { SettingsSync.watch() }
         scope.launch { runCatching { RemoteConfig.refresh() } }

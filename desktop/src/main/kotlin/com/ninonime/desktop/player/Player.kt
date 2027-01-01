@@ -9,24 +9,25 @@ import androidx.compose.runtime.setValue
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
-import com.ninonime.app.data.Supa
+import com.ninonime.app.data.FinishParty
+import com.ninonime.app.data.FinishRules
 import com.ninonime.app.data.SkipAction
 import com.ninonime.app.data.SkipLabel
+import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.WatchSync
 import com.ninonime.app.data.download.Downloads
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
-import java.io.File
 import com.ninonime.app.ui.player.SubStyle
 import com.ninonime.app.ui.player.VideoRes
 import com.ninonime.app.ui.player.serverDisplayName
 import com.ninonime.app.ui.player.serverPrefKey
-import com.ninonime.desktop.music.ThemePlayer
 import com.ninonime.desktop.link.Link
 import com.ninonime.desktop.link.LinkEpisodes
 import com.ninonime.desktop.link.LinkPayload
+import com.ninonime.desktop.music.ThemePlayer
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.player.mpv.MpvEngine
 import com.ninonime.desktop.player.mpv.MpvEvent
@@ -36,6 +37,9 @@ import com.ninonime.desktop.ui.common.Toasts
 import com.ninonime.desktop.ui.detail.DetailModel
 import com.ninonime.desktop.ui.detail.EpisodeList
 import java.awt.GraphicsEnvironment
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -55,8 +59,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.json.put
 
 sealed interface Phase {
@@ -219,6 +221,8 @@ object Player {
     fun close() {
         if (!open) return
         save(); WatchSync.flushNow(); last = report(false, "closed"); Link.cancelHandoff()
+        // ditutup saat lagu penutup episode terakhir: dianggap tamat juga
+        if (nextEpisode == null && durMs > 0 && posMs >= durMs * FinishRules.ENDING) party()
         listOf(job, guard, after).forEach { it?.cancel() }
         prefs().edit().putInt("pc_volume", volume).apply()
         model = null; guest = null; phase = Phase.Idle; streams = emptyList(); server = -1
@@ -403,9 +407,12 @@ object Player {
     private fun ended() {
         save(finished = true)
         stage(Phase.Finished)
-        val next = nextEpisode ?: return
+        val next = nextEpisode ?: return party()
         if (autoNext) after = scope.launch { delay(1_500); openEpisode(next) }
     }
+
+    /** Episode terakhirnya selesai: dirayakan sekali bila judulnya memang sudah tamat. Video yang dikirim HP dirayakan di HP. */
+    private fun party() { if (guest == null) model?.anime?.let { FinishParty.check(it, episode, episodes?.all.orEmpty()) } }
 
     private fun message(args: List<String>) {
         if (args.firstOrNull() == "ninonime-episode" && guest != null) { guest?.ask = args.getOrNull(1)?.toIntOrNull() ?: 0; return }      // HP yang mencari episodenya

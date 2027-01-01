@@ -92,6 +92,9 @@ object AnimeExtras {
         }
     }
 
+    /** Kueri dari luar berkas ini (ulang tahun karakter), lewat antrean dan pengulangan yang sama. */
+    internal suspend fun ask(query: String, vars: JsonObject): JsonObject = gql(query, vars, force = true)
+
     private fun vars(id: Int) = buildJsonObject { put("id", id) }
 
     private const val Q_BY_MAL =

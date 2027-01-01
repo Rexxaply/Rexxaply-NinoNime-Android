@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.Birthday
 import com.ninonime.app.data.WatchEntry
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.shell.BarShade
@@ -33,6 +35,7 @@ import com.ninonime.desktop.ui.common.RowSkeleton
 import com.ninonime.desktop.ui.common.rememberTint
 import com.ninonime.desktop.ui.gacha.AnimeGacha
 import com.ninonime.desktop.ui.leader.LeaderSection
+import com.ninonime.desktop.ui.party.BirthdaySection
 
 /** Susunan Beranda; tiap seksi ada di berkasnya sendiri. */
 @Composable
@@ -45,6 +48,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
         return
     }
     val list = rememberLazyListState()
+    LaunchedEffect(history.isNotEmpty()) { Birthday.load() }
     val density = LocalDensity.current
     // jarak gulir banner dalam dp; dibaca saat menggambar saja, jadi menggulir tidak menyusun ulang halaman
     val scrolled = { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset / density.density else 5000f }
@@ -57,6 +61,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
                 when { data.hero == null -> HeroSkeleton(); data.hero.isNotEmpty() -> HeroBanner(data.hero, scrolled, onPlay, onOpen) { shown = it.cover } }
             }
             if (history.isNotEmpty()) item("lanjut") { ContinueRow(history, onPlay) }
+            if (Birthday.line.isNotEmpty()) item("ultah") { BirthdaySection(Birthday.line) }
             item("peringkat") { leaders() }
             item("terbaru") {
                 if (data.latest == null) RowSkeleton("New Update", m.updates, 1.06f) else if (data.latest.isNotEmpty()) LatestRow(data.latest, onOpen) { onAll("season") }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -27,17 +28,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.MascotPick
 import com.ninonime.desktop.layout.Fit
 import com.ninonime.desktop.layout.LocalMetrics
-import com.ninonime.desktop.theme.Glyphs
 import com.ninonime.desktop.theme.Nn
 
-/** Kosong atau gagal: apa yang terjadi dan apa yang bisa dilakukan. */
+/** Kosong atau gagal: apa yang terjadi dan apa yang bisa dilakukan. Pose maskotnya dipilih dari [icon] dan tulisannya (`MascotPick.of`). */
 @Composable
 fun Notice(title: String, text: String, modifier: Modifier = Modifier, icon: String = "info", action: String? = null, onAction: () -> Unit = {}) = Column(
     modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    if (Glyphs.has(icon)) Glyph(icon, Nn.RedT, 44.dp, Nn.Mu) else Ic(icon, size = 34.dp, tint = Nn.Mu)
+    MascotLive(remember(icon, title, text) { MascotPick.of(icon, "$title $text") }, 146.dp, Modifier.padding(bottom = 8.dp))
     Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     Text(text, Modifier.widthIn(max = 460.dp), fontSize = 14.sp, lineHeight = 21.sp, color = Nn.Mu, textAlign = TextAlign.Center)
     if (action != null) GhostButton(action, Modifier.padding(top = 8.dp), onClick = onAction)
