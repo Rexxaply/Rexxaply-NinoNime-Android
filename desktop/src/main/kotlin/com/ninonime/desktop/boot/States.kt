@@ -1,5 +1,10 @@
 package com.ninonime.desktop.boot
 
+import com.ninonime.app.data.Bubbles
+import com.ninonime.app.data.Testers
+import com.ninonime.app.data.Roadmap
+import com.ninonime.app.data.Flashbacks
+import com.ninonime.app.data.Enters
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Birthday
 import com.ninonime.app.data.Chat
@@ -61,8 +66,8 @@ internal object States {
     val all: List<Any> by lazy {
         listOf(
             // aplikasi HP
-            Account, Birthday, Chat, ChatWalls, Chimes, Cosmetics, Exp, FinishParty, FxClock, KomikFacts, KomikLibrary, KomikReadMarks, KomikSourceConfig, Leader, Library, MangaStart, MentionNames, MetadataCache, NameLooks,
-            ScheduleCache, ShopNews, Social, Style, Supa, Wallet, WatchHistory,
+            Account, Birthday, Bubbles, Chat, ChatWalls, Chimes, Cosmetics, Enters, Exp, FinishParty, Flashbacks, FxClock, KomikFacts, KomikLibrary, KomikReadMarks, KomikSourceConfig, Leader, Library, MangaStart, MentionNames, MetadataCache, NameLooks,
+            Roadmap, ScheduleCache, ShopNews, Social, Style, Supa, Testers, Wallet, WatchHistory,
             // aplikasi PC
             AuthCovers, BatchDownload, ComicCovers, Comics, DownloadPop, Downloads, DramaModel, FavoritesModel, FavoritesView, Fresh, HomeModel, InputKind, Link, Looks, Player, PopLast, Profiles,
             ReadWindow, Reader, ScheduleModel, SearchQuery, Talk, ThemePlayer, Toasts, Updates, WindowControl,

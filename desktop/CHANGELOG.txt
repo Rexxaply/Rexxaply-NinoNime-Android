@@ -1,3 +1,14 @@
+Baru: Rekomendasikan anime di Chat Publik. Cari judulnya, kirim sebagai kartu, dan temanmu tinggal mengkliknya untuk melihat atau langsung menonton episodenya
+Baru: 16 bubble chat gratis yang bergerak, terbuka lewat pencapaian seperti menonton 10 episode atau login 7 hari berturut-turut. Contoh percakapannya bisa dilihat dulu di pengaturan chat
+Baru: Buat latar chatmu sendiri dari warna, pola, dan gerakan pilihanmu, atau pakai foto dari PC
+Baru: Nameplate milikmu bisa jadi kartu masuk Chat Publik
+Perbaikan: Suara aplikasi sekarang mati sampai kamu memilihnya sendiri, dan volumenya bisa diatur di Tampilan dan player
+Baru: Efek masuk Chat Publik. Saat kamu membuka chat, yang sedang di sana melihat namamu muncul dengan Sakura, Lightning, Flame, Stardust, Confetti, Bubble, atau Portal. Pilih atau matikan lewat tombol palet di atas chat
+Baru: Rekap bulanan di Akun, dan bandingkan dengan temanmu
+Baru: Kartu QR di menu profil, tinggal dipindai dari HP teman
+Baru: Kilas balik di Beranda menampilkan apa yang kamu tonton di tanggal yang sama pada bulan atau tahun lalu
+Baru: Peta jalan di Akun berisi fitur yang akan datang. Dukung yang paling kamu mau
+Baru: Lencana Tester untuk yang membantu mencoba NinoNime
 Perbaikan: Ulang tahun karakter mengikuti tanggal di tempatmu, dan tampil sebagai bagian sendiri di bawah Top Leaderboard
 Baru: Top Leaderboard Minggu Ini menunjukkan siapa yang naik dan turun dibanding minggu lalu, dan seberapa dekat kamu menyalip orang di atasmu
 Baru: Perayaan kecil saat kamu menamatkan anime, donghua, atau drama

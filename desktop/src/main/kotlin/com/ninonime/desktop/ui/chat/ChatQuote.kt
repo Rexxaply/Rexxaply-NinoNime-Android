@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.chat
 
+import com.ninonime.app.ui.common.Paper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,10 +38,10 @@ import com.ninonime.desktop.ui.talk.StickerArt
 
 /** Kutipan pesan yang dibalas, di dalam bubble. Klik = melompat ke pesan aslinya. */
 @Composable
-internal fun ChatQuote(m: ChatMsg, onJump: () -> Unit) {
+internal fun ChatQuote(m: ChatMsg, paper: Boolean = false, onJump: () -> Unit) {
     if (m.replyTo == null) return
     val gone = m.replyName == null
-    Row(Modifier.press(remember { MutableInteractionSource() }, RoundedCornerShape(10.dp), !gone, onClick = onJump).background(Color.White.copy(alpha = .08f)), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.press(remember { MutableInteractionSource() }, RoundedCornerShape(10.dp), !gone, onClick = onJump).background(if (paper) Paper.QUOTE else Color.White.copy(alpha = .08f)), verticalAlignment = Alignment.CenterVertically) {
         Lines(
             if (gone) "Pesan" else m.replyName.orEmpty(),
             if (gone) "Pesan yang dibalas sudah dihapus" else if (m.replySticker != null) GiphyRules.label(m.replySticker) else m.replyBody?.takeIf { it.isNotBlank() } ?: if (m.replyPhoto != null) "Foto" else "",

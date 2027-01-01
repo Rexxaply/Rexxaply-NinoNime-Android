@@ -1,5 +1,16 @@
 package com.ninonime.desktop.layar
 
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import com.ninonime.desktop.ui.chat.ChatComposer
+import com.ninonime.desktop.ui.common.Cover
+import com.ninonime.app.ui.common.featBubble
+import com.ninonime.app.ui.common.ShareCard
+import com.ninonime.app.data.BubbleFeat
+import com.ninonime.app.data.ChatShare
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -107,6 +118,18 @@ class TalkTest {
         ChatWalls.pick(ChatWall.DOODLE)
     }
 
+    /** Kartu anime di berbagai bubble, yang akan dikirim, dan isi pesan yang hanya berupa kartu. */
+    @Test fun kartuAnime() {
+        val art: @Composable (String, String, Modifier) -> Unit = { url, title, m -> Cover(url, title, 50f, m) }
+        Screen("kartu-anime", 340, 560) { Column(Modifier.fillMaxSize().padding(20.dp), Arrangement.spacedBy(22.dp)) {
+            for ((i, f) in listOf(BubbleFeat.MANGA, BubbleFeat.OWL, BubbleFeat.LETTER).withIndex()) Box(Modifier.featBubble(f).padding(13.dp)) { ShareCard(TalkSample.card(if (i == 1) 12 else 0), f.paper, art, Modifier.width(260.dp), {}) {} }
+        } }.run(20).use { it.shoot() }
+        val d = ChatDraft().apply { share = TalkSample.card(0) }
+        Screen("kartu-dikirim", 440, 200) { Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { ChatComposer(d, remember { FocusRequester() }, false, {}, null, {}, {}) {} } }.run(20).use { it.shoot() }
+        val m = TalkSample.chat[7]; assertEquals("Coba tonton ini", m.text); assertEquals("", m.copy(body = "#" + m.share!!.title).text)
+        assertEquals(m.share, ChatShare.parse(m.share!!.json)); assertNull(ChatShare.parse(m.share!!.copy(source = "nekopoi").json)); assertNull(ChatShare.parse(m.share!!.copy(source = "samehadaku", key = "x").json))
+    }
+
     /** Mengarahkan tetikus ke ⋯ membuka menunya, dan pilihannya bisa diklik. */
     @Test fun menuPesan() {
         val m = TalkSample.chat.last(); var balas = 0; var hapus = 0
@@ -117,6 +140,7 @@ class TalkTest {
             override fun jump(id: Long) {}
             override fun sticker(key: String) {}
             override fun tag(t: AnimeTag) {}
+            override fun share(s: ChatShare, play: Boolean) {}
         }
         Screen("menu-pesan", 320, 240) { Box(Modifier.fillMaxSize().padding(20.dp)) { BubbleDots(true, true, on.lines(m), Modifier.align(Alignment.BottomEnd)) } }.run().use { s ->
             s.shoot(); s.point(284f, 204f).shoot("terbuka")

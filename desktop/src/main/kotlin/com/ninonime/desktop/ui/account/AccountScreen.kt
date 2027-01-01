@@ -54,13 +54,13 @@ fun AccountScreen() {
     var ask by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Looks.start(); runCatching { Account.refreshProfile() }; runCatching { Profiles.load() } }
     Box(Modifier.fillMaxSize()) {
-        AccountContent({ nav.go(Route.Settings(it)) }, { nav.go(Route.Phone) }, { FavoritesView.tab = 1; nav.open(Tab.FAVORITES) }, { nav.comics(ComicTab.PAST) }, { nav.help = true }, { nav.profile = Navigator.ME }, { nav.go(Route.Leaders) }) { ask = true }
+        AccountContent({ nav.go(Route.Settings(it)) }, { nav.go(Route.Phone) }, { FavoritesView.tab = 1; nav.open(Tab.FAVORITES) }, { nav.comics(ComicTab.PAST) }, { nav.help = true }, { nav.profile = Navigator.ME }, { nav.go(Route.Leaders) }, { nav.go(Route.Recap()) }, { nav.go(Route.Roadmap) }) { ask = true }
         if (ask) Ask("Keluar dari akun?", "Kamu perlu masuk lagi untuk menonton di PC ini.", "Keluar", { ask = false }) { ask = false; Boot.scope.launch { Account.signOut() } }
     }
 }
 
 @Composable
-internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, onWatched: () -> Unit, onRead: () -> Unit, onKeys: () -> Unit, onProfile: () -> Unit, onLeaders: () -> Unit, onOut: () -> Unit) = SettingsPage("Akun", width = 860) {
+internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, onWatched: () -> Unit, onRead: () -> Unit, onKeys: () -> Unit, onProfile: () -> Unit, onLeaders: () -> Unit, onRecap: () -> Unit = {}, onRoad: () -> Unit = {}, onOut: () -> Unit) = SettingsPage("Akun", width = 860) {
     val p = Account.profile
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
     ProfileCard(onProfile)
@@ -73,6 +73,7 @@ internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, 
     SettingGroup("Tontonan dan bacaan") {
         SettingRow("star", "Level dan rank", "${lv.rank}, level ${lv.lv}", onClick = { onPage(SettingPage.LEVEL) }) { NewMark(Exp.daily?.claimed == false, "KLAIM") }
         SettingRow("trophy", "Top Leaderboard", "Peringkat EXP semua pengguna", onClick = onLeaders)
+        SettingRow("cal", "Rekap bulanan", "Tontonanmu sebulan, dan bandingkan dengan teman", onClick = onRecap)
         SettingRow("down", "Unduhan", "Episode yang tersimpan di PC ini", onClick = { onPage(SettingPage.DOWNLOADS) })
         SettingRow("clock", "Riwayat tonton", "${WatchHistory.shown.size} judul", onClick = onWatched)
         SettingRow("read", "Riwayat baca", "Chapter terakhir tiap komik di Ninokuu", onClick = onRead)
@@ -84,6 +85,7 @@ internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, 
     }
     SettingGroup("Bantuan") {
         SettingRow("gift", "Traktir NinoNime", "Dukung lewat Trakteer, dibuka di browser", onClick = { if (!Browser.open("https://trakteer.id/reza-rexxa/gift")) Toasts.show("Browser belum bisa dibuka.") })
+        SettingRow("sparkle", "Peta jalan", "Fitur yang akan datang, dan dukung yang kamu mau", onClick = onRoad)
         SettingRow("info", "Tentang aplikasi", Updates.found?.let { "Versi ${it.version} siap di-install" } ?: "Versi ${BuildConfig.VERSION_NAME}", onClick = { onPage(SettingPage.ABOUT) }) { NewMark(Updates.found != null) }
         SettingRow("shield", "Kebijakan privasi", onClick = { onPage(SettingPage.PRIVACY) })
         SettingRow("doc", "Ketentuan pengguna", onClick = { onPage(SettingPage.TERMS) })

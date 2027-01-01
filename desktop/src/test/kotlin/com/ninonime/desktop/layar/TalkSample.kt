@@ -1,5 +1,7 @@
 package com.ninonime.desktop.layar
 
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.ChatShare
 import com.ninonime.app.data.AnimeTag
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.Comment
@@ -13,6 +15,7 @@ object TalkSample {
     private fun msg(i: Int, name: String, body: String, exp: Long, role: String = "user", mine: Boolean = false, edit: (ChatMsg) -> ChatMsg = { it }) =
         edit(ChatMsg(i.toLong(), body, noon + i * 95_000L, mine, name, name.lowercase().take(9).replace(' ', '.'), "https://contoh/${i % 5 + 40}.png", role == "developer", exp, role))
 
+    fun card(episode: Int) = ChatShare(3, ContentCategory.ANIME, "mal", "", "Kota Hujan dan Penjaga Menara Senja", "https://contoh/42.png", episode)
     val chat = listOf(
         msg(1, "Bayu Senja", "Selamat pagi semua", 900),
         msg(2, "Bayu Senja", "Ada yang sudah nonton episode baru #Kota Hujan semalam?", 900) { it.copy(tags = listOf(AnimeTag(3, "Kota Hujan"))) },
@@ -21,7 +24,7 @@ object TalkSample {
         msg(5, "Kirana Putri Maharani Lestari", "@rexxa jangan lupa tisu", 400_000),
         msg(6, "Kirana Putri Maharani Lestari", "Ini potongan adegannya", 400_000) { it.copy(photo = Photo("5003.png", 1280, 720)) },
         msg(7, "Nadhif", "", 1_500_000, "moderator") { it.copy(sticker = "uji.webp") },
-        msg(8, "Tegar", "Setuju", 3_000_000),
+        msg(8, "Tegar", "Coba tonton ini", 3_000_000) { it.copy(share = card(12)) },
         msg(9, "Rexxa", "Siap, terima kasih rekomendasinya semua. Habis ini lanjut baca komiknya juga di Ninokuu.", 4_000_000, "developer", true),
     )
 

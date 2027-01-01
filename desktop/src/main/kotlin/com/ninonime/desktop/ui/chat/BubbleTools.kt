@@ -35,7 +35,7 @@ import kotlinx.coroutines.delay
 /** Yang bisa dilakukan pada satu pesan, untuk menu ⋯ dan klik kanan. */
 internal fun BubbleEvents.lines(m: ChatMsg): List<MenuLine> = listOfNotNull(
     MenuLine("reply", "Balas") { reply(m) },
-    if (m.body.isNotBlank()) MenuLine("copy", "Salin teks") { copy(m) } else null,
+    if (m.text.isNotBlank() || m.share != null) MenuLine("copy", "Salin teks") { copy(m) } else null,
     if (m.mine) MenuLine("trash", "Hapus", danger = true) { delete(m) } else null,
 )
 

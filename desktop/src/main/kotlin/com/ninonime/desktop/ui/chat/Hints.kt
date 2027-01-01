@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.chat
 
+import com.ninonime.app.data.ChatShare
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -56,6 +57,8 @@ internal sealed interface Hint {
 }
 
 internal fun ChatDraft.accept(h: Hint, at: ChatToken) {
+    // judul menjadi kartu; bila ada tulisan lain, judulnya tetap tersebut di kalimatnya
+    if (h is Hint.Title) ChatShare.of(h.a, SourceRegistry.keyOf(h.a))?.let { share = it; insert(at.range, if (input.text.removeRange(at.range.first, at.range.last + 1).isBlank()) "" else "${h.a.title} "); return }
     insert(at.range, when (h) { is Hint.User -> "@${h.u.username} "; is Hint.Command -> h.name + " "; is Hint.Title -> "#${h.a.title} " })
     if (h is Hint.Title && tags.none { it.id == h.a.id }) tags.add(AnimeTag(h.a.id, h.a.title))
 }

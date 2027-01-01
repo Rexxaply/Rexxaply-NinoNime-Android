@@ -1,5 +1,8 @@
 package com.ninonime.desktop.ui.profile
 
+import com.ninonime.desktop.ui.party.QrWindow
+import com.ninonime.desktop.account.ProfileInfo
+import com.ninonime.app.data.ProfileThemeMath
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,13 +50,14 @@ import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import kotlinx.coroutines.launch
 
-/** Titik tiga di pojok banner: salin link profil, dan ubah profil bila milik sendiri. */
+/** Titik tiga di pojok banner: salin link profil, kartu QR, bandingkan rekap, dan ubah profil bila milik sendiri. */
 @Composable
-internal fun ProfileMenu(who: Person, nav: Navigator) {
+internal fun ProfileMenu(who: Person, p: ProfileInfo, nav: Navigator) {
     val clip = LocalClipboardManager.current
-    var open by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }; var qr by remember { mutableStateOf(false) }
     Box {
         BannerIcon("dots", "Menu profil") { open = true }
+        if (qr) QrWindow(who, tone(p.primary), tone(p.accent)) { qr = false }
         if (open) Popup(Alignment.TopEnd, IntOffset(0, with(LocalDensity.current) { 46.dp.roundToPx() }), { open = false }, PopupProperties(focusable = true)) {
             Column(Modifier.width(200.dp).background(Nn.S2, RoundedCornerShape(16.dp)).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(6.dp)) {
                 MenuLine("copy", "Share") {
@@ -64,11 +68,15 @@ internal fun ProfileMenu(who: Person, nav: Navigator) {
                         Toasts.show(if (code != null) "Link profil disalin." else "Link profil belum bisa dibuat. Coba lagi.")
                     }
                 }
+                if (who.uid.isNotEmpty()) MenuLine("grid", "Kartu QR") { open = false; qr = true }
+                if (!who.mine && p.historyPublic && who.username.isNotBlank()) MenuLine("layers", "Bandingkan rekap") { open = false; nav.profile = null; nav.go(Route.Recap(who.username)) }
                 if (who.mine) MenuLine("pen", "Edit Profile") { open = false; nav.profile = null; nav.go(Route.Settings(SettingPage.PROFILE)) }
             }
         }
     }
 }
+
+private fun tone(hex: String?) = ProfileThemeMath.parse(hex)?.let { Color(0xFF000000.toInt() or it) }
 
 @Composable
 private fun MenuLine(icon: String, text: String, onClick: () -> Unit) {

@@ -1,5 +1,10 @@
 package com.ninonime.desktop.ui.profile
 
+import com.ninonime.desktop.ui.common.MascotArt
+import com.ninonime.app.ui.common.TesterPill
+import com.ninonime.app.ui.common.TesterCard
+import com.ninonime.app.data.Testers
+import com.ninonime.app.data.Mascot
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,12 +111,14 @@ internal fun ProfileFront(who: Person, p: ProfileInfo, last: Boolean = true) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (who.username.isNotBlank()) Text("@${who.username}", Modifier.weight(1f, fill = false), fontSize = 14.sp, color = k.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             when (who.role) { "developer" -> Badge("DEV"); "moderator" -> Badge("MOD") }
+                            if (Testers.has(who.username)) TesterPill(big = true)
                         }
                     }
                     if (p.bio.isNotBlank()) Text(p.bio.trim(), fontSize = 14.sp, lineHeight = 21.sp, color = k.text)
                 }
                 if (last) p.last?.takeIf { p.historyPublic }?.let { w -> RowPanel { CoverLine(w.cover, w.title, listOf("Terakhir ditonton", if (w.episode in 1..9_999) "Episode ${w.episode}" else "").filter { it.isNotEmpty() }) } }
                 StatCard(lv.lv, who.exp, p.streak ?: if (who.mine) Exp.daily?.streak else null, who.worn.nameplate)
+                if (Testers.has(who.username)) TesterCard { MascotArt(Mascot.TROPHY, Modifier.fillMaxSize()) }
                 p.song?.let { SongCard(it, auto = !last) }
                 since(p.joined)?.let { Entry("Gabung sejak") { Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { Ic("cal", size = 16.dp, tint = k.soft); Text(it, fontSize = 14.sp, color = k.text) } } }
             }

@@ -72,6 +72,42 @@ object ChatWallArt {
         else -> Unit
     }
 
+    // ---------------------------------------------------------------- Buatan sendiri
+    /** Warna [c] yang cukup gelap supaya nama dan jam berwarna terang tetap terbaca di atasnya. */
+    internal fun calm(c: Int): Int {
+        val l = (.2126f * ((c shr 16) and 255) + .7152f * ((c shr 8) and 255) + .0722f * (c and 255)) / 255f
+        return if (l <= CALM) c and 0xFFFFFF else mix(0, c, CALM / l)
+    }
+    private const val CALM = .24f
+
+    fun back(o: OwnWall, p: WallPen, w: Float, h: Float) {
+        val a = calm(o.a); val b = calm(o.b)
+        p.sky(listOf(0f to a, 1f to b), if (o.slant) .9f else 0f)
+        /** Tinta polanya: warna latar di situ, diterangkan. */
+        fun ink(y: Float) = mix(mix(a, b, (y / h).coerceIn(0f, 1f)), 0xFFFFFF, .62f)
+        when (o.pattern) {
+            WallPattern.NONE -> Unit
+            WallPattern.DOODLE -> { val c = 64f; for (y in 0..(h / c).toInt() + 2) for (x in 0..(w / c).toInt() + 2) { val i = y * 31 + x; val cy = y * c - 10f + (rnd(i, 2) - .5f) * 12f; p.art(DOODLES[(x * 4 + y * 6) % DOODLES.size], x * c - (if (y % 2 == 1) 0f else c / 2) + (rnd(i, 1) - .5f) * 12f, cy, (rnd(i, 3) - .5f) * 48f, 1.15f + rnd(i, 4) * .35f, ink(cy), .22f, 1.55f) } }
+            WallPattern.WAVE -> { val r = 36f; for (j in 0..(h / (r / 2)).toInt() + 3) { val y = j * r / 2; val base = mix(a, b, (y / h).coerceIn(0f, 1f)); for (i in 0..(w / (r * 2)).toInt() + 1) { val x = i * r * 2 + if (j % 2 == 1) r else 0f; p.dot(x, y, r, base, 1f); for (q in 0..3) p.ring(x, y, r - 1f - q * 8.5f, 1.3f, ink(y), .24f - q * .02f) } } }
+            WallPattern.DOTS -> { val st = maxOf(12f, sqrt(w * h) / 52f); for (j in 0..(h / st * 2).toInt()) for (i in 0..(w / st).toInt() + 1) { val y = j * st / 2; val k = .25f + .75f * y / h; p.dot(i * st + if (j % 2 == 1) st / 2 else 0f, y, st * .26f * k, ink(y), .24f) } }
+            WallPattern.HEART -> { val c = 58f; for (y in 0..(h / c).toInt() + 1) for (x in 0..(w / c).toInt() + 1) { val i = y * 37 + x; val cy = y * c + (rnd(i, 231) - .5f) * 14f; p.art(HEART, x * c + (if (y % 2 == 1) c / 2 else 0f) + (rnd(i, 232) - .5f) * 14f, cy, (rnd(i, 233) - .5f) * 50f, .55f + rnd(i, 234) * .7f, ink(cy), .10f + .14f * rnd(i, 235)) } }
+            WallPattern.STAR -> for (i in 0 until (w * h / 1_700f).toInt().coerceAtMost(420)) { val x = rnd(i, 241) * w; val y = rnd(i, 242) * h; if (i % 7 == 0) p.art(SPARK, x, y, 0f, .28f + .34f * rnd(i, 243), ink(y), .55f) else p.dot(x, y, .6f + .9f * rnd(i, 244), ink(y), .20f + .5f * rnd(i, 245)) }
+            WallPattern.STRIPE -> { val st = 46f; var x = -h; while (x < w + st) { p.area(floatArrayOf(x, h, x + st / 2, h, x + st / 2 + h, 0f, x + h, 0f), 0xFFFFFF, .045f); x += st } }
+            WallPattern.GRID -> { val st = 34f; var x = st / 2; while (x < w) { p.line(x, 0f, x, h, .8f, 0xFFFFFF, .075f); x += st }; var y = st / 2; while (y < h) { p.line(0f, y, w, y, .8f, 0xFFFFFF, .075f); y += st } }
+        }
+    }
+    private const val HEART = "M12 20.500C5 15.500 2.500 12 2.500 8.400A4.900 4.900 0 0 1 12 6.700a4.900 4.900 0 0 1 9.500 1.700c0 3.600-2.500 7.100-9.500 12.100z"
+    private const val SPARK = "M12 2c.9 6 3.100 9.100 10 10-6.900.9-9.100 4-10 10-.9-6-3.100-9.100-10-10 6.900-.9 9.100-4 10-10z"
+
+    fun front(m: WallMotion, p: WallPen, w: Float, h: Float, t: Float) = when (m) {
+        WallMotion.NONE -> Unit
+        WallMotion.PETAL -> petals(p, w, h, t)
+        WallMotion.RAIN -> drops(p, w, h, t)
+        WallMotion.FIREFLY -> fireflies(p, w, h, t)
+        WallMotion.METEOR -> meteors(p, w, h, t)
+        WallMotion.SNOW -> for (i in 0 until 54) { val s = .5f + rnd(i, 251); val road = h + 30f; p.dot(mod(rnd(i, 252) * (w + 40f) + wave(t, 7f + rnd(i, 253) * 5f, rnd(i, 254)) * 16f, w + 40f) - 20f, mod(rnd(i, 255) * road + t * (12f + 20f * s), road) - 15f, 1f + 1.5f * s, 0xFFFFFF, .16f + .30f * s / 1.5f) }
+    }
+
     // ---------------------------------------------------------------- Coretan anime
     private const val TORII = "M3 4.800c6 1.500 12 1.500 18 0M5 9.500h14M7.500 6.200V20M16.500 6.200V20M12 6.300v3.200"
     private const val PETAL = "M12 19C6.500 14.500 7 8.500 10.200 4.500L12 6.700 13.800 4.500C17 8.500 17.500 14.500 12 19z"
@@ -206,13 +242,17 @@ object ChatWallArt {
             p.glow(x, y + 24f, 58f, c, .24f * k); p.box(x - 7f, y, 14f, 49f, 0x0C0E20, .85f)
             for (q in 0..3) p.box(x - 3.500f, y + 5f + q * 10.500f, 7f, 6.500f, c, (if (q % 2 == 0) .62f else .44f) * k)
         }
+        drops(p, w, h, t)
+        // percikan kecil di jalan
+        for (i in 0 until 10) { val k = mod(t / (.7f + rnd(i, 121) * .5f) + rnd(i, 122), 1f); p.ring(rnd(i, 123) * w, h - 4f - rnd(i, 124) * 16f, 1f + k * 7f, .8f, 0xBFD4FF, .20f * (1f - k)) }
+    }
+
+    private fun drops(p: WallPen, w: Float, h: Float, t: Float) {
         for (i in 0 until 76) {
             val near = rnd(i, 111); val v = 300f + near * 330f; val len = 9f + near * 17f; val road = h + 60f
             val y = mod(rnd(i, 112) * road + t * v, road) - 30f; val x = mod(rnd(i, 113) * (w + 90f) - (y + 30f) * .16f, w + 90f) - 30f
             p.line(x, y, x - len * .16f, y + len, .7f + near * .6f, 0xBFD4FF, .09f + near * .17f)
         }
-        // percikan kecil di jalan
-        for (i in 0 until 10) { val k = mod(t / (.7f + rnd(i, 121) * .5f) + rnd(i, 122), 1f); p.ring(rnd(i, 123) * w, h - 4f - rnd(i, 124) * 16f, 1f + k * 7f, .8f, 0xBFD4FF, .20f * (1f - k)) }
     }
 
     // ---------------------------------------------------------------- Kunang-kunang

@@ -1,5 +1,15 @@
 package com.ninonime.desktop.ui.chat
 
+import com.ninonime.desktop.player.Player
+import com.ninonime.app.data.ChatShare
+import com.ninonime.desktop.platform.WallPhoto
+import com.ninonime.app.ui.common.ChatBackdrop
+import com.ninonime.desktop.ui.party.RoundFace
+import com.ninonime.desktop.account.Looks
+import com.ninonime.app.ui.common.lookOf
+import com.ninonime.app.ui.common.NameText
+import com.ninonime.app.ui.common.EnterHost
+import com.ninonime.app.data.Enters
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,17 +86,19 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
     val nav = LocalNavigator.current; val clip = LocalClipboardManager.current; val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     remember { ChatWalls.load() }
+    LaunchedEffect(Unit) { WallPhoto.load() }
     var tray by remember { mutableStateOf(false) }; var owner by remember { mutableStateOf<StickerOwner?>(null) }
     var detail by remember { mutableStateOf<String?>(null) }; var asking by remember { mutableStateOf<ChatMsg?>(null) }
     fun send(s: Sticker?) { scope.launch { if (draft.send(s)) { room.newFrom = null; room.poll(); scroll.toEnd() } } }
     val events = remember(room, draft, scroll) {
         object : BubbleEvents {
             override fun reply(m: ChatMsg) { draft.reply = m; runCatching { focus.requestFocus() } }
-            override fun copy(m: ChatMsg) { clip.setText(AnnotatedString(m.body)); Toasts.show("Pesan disalin") }
+            override fun copy(m: ChatMsg) { clip.setText(AnnotatedString(m.text.ifEmpty { m.share?.title.orEmpty() })); Toasts.show("Pesan disalin") }
             override fun delete(m: ChatMsg) { asking = m }
             override fun jump(id: Long) { scope.launch { scroll.jump(id) } }
             override fun sticker(key: String) { detail = key }
             override fun tag(t: AnimeTag) { if (Talk.covering) Talk.chat = false; nav.open(Anime(id = t.id, title = t.title)) }
+            override fun share(s: ChatShare, play: Boolean) { if (Talk.covering) Talk.chat = false; if (play) Player.watch(s.anime, s.episode) else nav.open(s.anime) }
         }
     }
     // seluruh panelnya tempat melepas foto; setelah itu tinggal menulis keterangan dan Enter
@@ -96,7 +108,7 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
             ChatTop(online, onClose)
             ChatPin()
             // latarnya sampai ke balik baris yang sedang mengetik
-            Box(Modifier.weight(1f).fillMaxWidth()) { ChatWallpaper(ChatWalls.now, true, Modifier.matchParentSize(), awake = { Idle.awake() }); Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { ChatBackdrop(true, Modifier.matchParentSize(), awake = { Idle.awake() }); Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     room.loading -> Text("Memuat pesan…", Modifier.align(Alignment.Center), fontSize = 14.sp, color = Nn.Mu)
@@ -104,6 +116,7 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
                     room.msgs.isEmpty() -> Notice("Belum ada pesan", "Belum ada pesan. Sapa duluan, yuk.", Modifier.align(Alignment.Center), "msg")
                     else -> Messages(room, scroll, events)
                 }
+                EnterHost(Enters.line, !Looks.moving, Enters::shown, Modifier.align(Alignment.TopCenter).padding(12.dp), { RoundFace(it.name, it.avatar, 36f) }, { PlateArt(it, Looks.moving) }) { e -> NameText(e.name, lookOf("user", e.key, Enters.own(e)), 16f, Color.White) }
             }
             TypingLine(Chat.typers)
             } }

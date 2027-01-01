@@ -1,5 +1,7 @@
 package com.ninonime.desktop.ui.chat
 
+import com.ninonime.app.data.Testers
+import com.ninonime.app.data.Enters
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,4 +57,7 @@ internal fun ChatLive(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll) {
         delay(4_000); ChatPresence.setTyping(false); typing = false
     }
     DisposableEffect(Unit) { onDispose { ChatPresence.setTyping(false) } }
+    // efek masuk: kabari yang sedang di chat, dan tampilkan yang baru masuk selama panelnya terbuka
+    LaunchedEffect(Unit) { Enters.enter(Account.displayName, Person.me().avatar); Testers.load() }
+    DisposableEffect(Unit) { onDispose { Enters.leave() } }
 }

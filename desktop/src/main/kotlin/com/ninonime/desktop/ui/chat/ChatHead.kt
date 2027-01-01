@@ -1,5 +1,8 @@
 package com.ninonime.desktop.ui.chat
 
+import com.ninonime.app.data.BubbleFeat
+import com.ninonime.app.ui.common.TesterPill
+import com.ninonime.app.data.Testers
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +52,7 @@ internal fun senderOf(m: ChatMsg): Person {
 }
 
 /** Tema bubble: pilihan pengirim bila ada, selain itu rank-nya. */
-internal fun themeOf(m: ChatMsg, tier: Int): Int = if (m.mine) Style.chatOr(tier) else m.sChat.takeIf { it in 0 until SovTheme.COUNT } ?: tier
+internal fun themeOf(m: ChatMsg, tier: Int): Int = if (m.mine) Style.chatOr(tier) else m.sChat.takeIf { it in 0 until BubbleFeat.COUNT } ?: tier
 
 @Composable
 internal fun SideFace(m: ChatMsg, who: Person, head: Boolean) {
@@ -70,6 +73,7 @@ internal fun ChatHead(m: ChatMsg, who: Person, modifier: Modifier = Modifier) {
         )
         if (m.verified) Verified(14)
         RolePill(m.role)
+        if (Testers.has(m.username)) TesterPill()
         RankFrame(label, "Lv. ${l.lv}", height = 30.dp, animate = false, emblem = true)
     }
 }

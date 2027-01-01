@@ -1,5 +1,6 @@
 package com.ninonime.desktop.ui.profile
 
+import com.ninonime.app.data.Testers
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -75,6 +76,7 @@ fun ProfileWindow() {
         val uid = last[0]
         val visit = remember(uid) { ProfileVisit(uid) }
         LaunchedEffect(visit) { visit.load() }
+        LaunchedEffect(Unit) { Testers.load() }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .7f)).pointerInput(Unit) { detectTapGestures { nav.profile = null } }.padding(if (LocalMetrics.current.compact) 10.dp else 28.dp), Alignment.Center) {
             Box(Modifier.animateEnterExit(scaleIn(spring(dampingRatio = .72f, stiffness = 380f), .9f), scaleOut(targetScale = .95f)).pointerInput(Unit) { detectTapGestures {} }) {
                 val who = visit.who
@@ -103,7 +105,7 @@ internal fun ProfileView(who: Person, p: ProfileInfo, feed: ProfileFeed, watched
                         Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 22.dp), Arrangement.spacedBy(14.dp)) { tabs(); rows() }
                     }
                     WornEffect(who, Modifier.matchParentSize())
-                    Row(Modifier.align(Alignment.TopEnd).padding(12.dp), Arrangement.spacedBy(8.dp)) { ProfileMenu(who, nav); BannerIcon("x", "Tutup", onClick = close) }
+                    Row(Modifier.align(Alignment.TopEnd).padding(12.dp), Arrangement.spacedBy(8.dp)) { ProfileMenu(who, p, nav); BannerIcon("x", "Tutup", onClick = close) }
                 }
             }
         } else Box(Modifier.widthIn(max = 1080.dp).fillMaxWidth().heightIn(max = 792.dp).fillMaxHeight().clip(Shape).background(k.page).border(1.dp, k.line, Shape)) {
@@ -113,7 +115,7 @@ internal fun ProfileView(who: Person, p: ProfileInfo, feed: ProfileFeed, watched
                 Box(Modifier.width(390.dp).fillMaxHeight().shadow(22.dp, card).background(k.page, card).border(1.dp, k.line, card).clip(card)) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ProfileFront(who, p, last = false) }
                     WornEffect(who, Modifier.matchParentSize())
-                    Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { ProfileMenu(who, nav) }
+                    Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { ProfileMenu(who, p, nav) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Box(Modifier.fillMaxWidth(), Alignment.TopEnd) { SkinIcon("x", "Tutup", onClick = close) }

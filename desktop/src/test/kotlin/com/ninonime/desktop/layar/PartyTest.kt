@@ -26,6 +26,7 @@ import com.ninonime.app.data.VoiceActor
 import com.ninonime.app.ui.common.BirthdayShelf
 import com.ninonime.app.ui.common.PersonTaps
 import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.music.ChimeBox
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Route
@@ -54,6 +55,12 @@ class PartyTest {
     @Test fun semuaAsetnyaIkut() {
         for (m in Mascot.entries) assertEquals(384, Art.mascot(m).width, m.file)
         for (c in Chime.entries) if (c.file != null) assertNotNull(javaClass.getResourceAsStream("/nada/${c.file}.wav"), c.file).buffered().use { assertTrue(AudioSystem.getAudioInputStream(it).frameLength > 5_000, c.file) }
+    }
+
+    @Test fun volumeSuara() {
+        fun pcm(vararg v: Int) = v.flatMap { listOf(it.toByte(), (it shr 8).toByte()) }.toByteArray()
+        assertEquals(pcm(500, -500, 16_383, -16_384, 0).toList(), ChimeBox.soften(pcm(1_000, -1_000, 32_767, -32_768, 1), .5f).toList())
+        assertEquals(pcm(-7, 9).toList(), ChimeBox.soften(pcm(-7, 9), 1f).toList())
     }
 
     @Test fun tamat() {

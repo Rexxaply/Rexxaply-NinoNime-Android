@@ -1,5 +1,11 @@
 package com.ninonime.desktop.ui.account
 
+import com.ninonime.app.data.Bubbles
+import com.ninonime.app.data.BubbleFeat
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Slider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +65,9 @@ internal fun DisplayPage() = SettingsPage("Tampilan dan player", "Pilihan player
         ToggleRow("full", "Fullscreen", "Sama dengan menekan F11.", WindowControl.full) { WindowControl.full = it }
     }
     SettingGroup("Suara") {
+        SettingRow("bell", "Volume", if (Chimes.volume == 0) "Mati" else "${Chimes.volume}%") {
+            Slider(Chimes.volume.toFloat(), { Chimes.slide(it.roundToInt()) }, Modifier.width(220.dp), valueRange = 0f..100f, onValueChangeFinished = { Chimes.settle() }, colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.Line))
+        }
         ChimeEvent.entries.forEach { e ->
             SettingRow("bell", e.label, if (e == ChimeEvent.entries.first()) "Diam selama video diputar." else "") {
                 PickMenu("note", Chimes.of(e).id, Chime.entries.map { it.id to it.label }, end = true) { id -> Chimes.choose(e, Chime.entries.first { it.id == id }) }
@@ -79,7 +88,7 @@ internal fun DisplayPage() = SettingsPage("Tampilan dan player", "Pilihan player
         ToggleRow("eye", "Sembunyikan bilah otomatis", "Bilah pembaca hilang sendiri setelah chapter terbuka.", Reader.autoHide, onChange = Reader::chooseAutoHide)
         SettingRow("book", "Lanjut otomatis ke chapter berikutnya", "Terbuka sendiri setelah sampai di akhir chapter.") { PickMenu("clock", "${Reader.autoNext}", listOf(0, 1, 2, 3, 5).map { "$it" to if (it == 0) "Mati" else "$it detik" }, end = true) { Reader.chooseAutoNext(it.toInt()) } }
     }
-    LaunchedEffect(Unit) { Reader.loadPrefs(); Style.load(); Style.sync(); runCatching { Wallet.refresh() } }
+    LaunchedEffect(Unit) { Reader.loadPrefs(); Style.load(); Style.sync(); Bubbles.load(); runCatching { Wallet.refresh() } }
     ChatStyle()
 }
 
@@ -107,11 +116,12 @@ private fun SubPick(title: String, now: Int, names: List<String>, onPick: (Int) 
 private fun ChatStyle() = SettingGroup("Gaya bubble chat") {
     val tier = tierNow()
     Column(Modifier.padding(14.dp), Arrangement.spacedBy(14.dp)) {
-        Text("Tampil di pesanmu di aplikasi HP. Gaya rank terbuka saat rank-mu naik, gaya lain terbuka kalau kamu punya bingkainya.", fontSize = 13.5.sp, lineHeight = 20.sp, color = Nn.Mu)
+        Text("Tampil di pesanmu di aplikasi HP. Gaya rank terbuka saat rank-mu naik, gaya lain terbuka kalau kamu punya bingkainya atau lewat pencapaian. Syaratnya ada di pengaturan chat.", fontSize = 13.5.sp, lineHeight = 20.sp, color = Nn.Mu)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StyleChip("Otomatis", Nn.Gold, Style.chat < 0, true) { Style.set("chat", -1) }
             Level.ladder.forEachIndexed { i, s -> StyleChip(s.name, s.color, Style.chat == i, i <= tier) { Style.set("chat", i) } }
             Wallet.shop.forEach { f -> val i = 7 + (f.id.removePrefix("sov_").toIntOrNull() ?: return@forEach); StyleChip(f.name, Nn.RedT, Style.chat == i, f.id in Wallet.owned) { Style.set("chat", i) } }
+            BubbleFeat.entries.forEach { f -> StyleChip(f.title, Color(0xFF000000.toInt() or f.edge), Style.chat == f.index, Bubbles.isOpen(f)) { Style.set("chat", f.index) } }
         }
     }
 }

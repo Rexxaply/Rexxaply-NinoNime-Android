@@ -1,5 +1,7 @@
 package com.ninonime.desktop.ui.home
 
+import com.ninonime.desktop.ui.party.FlashSection
+import com.ninonime.app.data.Flashbacks
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +50,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
         return
     }
     val list = rememberLazyListState()
-    LaunchedEffect(history.isNotEmpty()) { Birthday.load() }
+    LaunchedEffect(history.isNotEmpty()) { Birthday.load(); Flashbacks.load() }
     val density = LocalDensity.current
     // jarak gulir banner dalam dp; dibaca saat menggambar saja, jadi menggulir tidak menyusun ulang halaman
     val scrolled = { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset / density.density else 5000f }
@@ -63,6 +65,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
             if (history.isNotEmpty()) item("lanjut") { ContinueRow(history, onPlay) }
             item("peringkat") { leaders() }
             if (Birthday.line.isNotEmpty()) item("ultah") { BirthdaySection(Birthday.line) }
+            if (Flashbacks.now != null || Flashbacks.ready != null) item("balik") { FlashSection() }
             item("terbaru") {
                 if (data.latest == null) RowSkeleton("New Update", m.updates, 1.06f) else if (data.latest.isNotEmpty()) LatestRow(data.latest, onOpen) { onAll("season") }
             }

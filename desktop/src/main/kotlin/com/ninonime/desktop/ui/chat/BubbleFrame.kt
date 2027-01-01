@@ -1,5 +1,7 @@
 package com.ninonime.desktop.ui.chat
 
+import com.ninonime.app.ui.common.featBubble
+import com.ninonime.app.data.BubbleFeat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
@@ -29,6 +31,7 @@ internal fun bubbleFile(layer: Char, i: Int) = "bubble/sov_c${layer}_" + (if (i 
  */
 @Composable
 internal fun Modifier.bubble(theme: Int, mark: Color?): Modifier {
+    BubbleFeat.of(theme)?.let { return featBubble(it, mark, Looks.moving) }
     val i = theme.coerceIn(0, SovTheme.COUNT - 1); val t = SovTheme.all[i]; val move = Looks.moving
     val frame = rememberShared(bubbleFile('f', i), move)
     // tiga rank pertama hanya punya bingkai

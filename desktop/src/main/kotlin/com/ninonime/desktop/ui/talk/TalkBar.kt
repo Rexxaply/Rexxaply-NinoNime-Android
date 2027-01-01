@@ -62,12 +62,13 @@ import com.ninonime.desktop.ui.common.IconBtn
 /**
  * Kolom tulis chat dan komentar. Enter mengirim, Shift+Enter baris baru, Ctrl+V juga menempel gambar.
  * Foto juga bisa diseret ke sini. [prefix] = "@nama" yang akan mengawali balasan; [keys] menerima tombol lebih dulu (daftar saran);
- * [intake] diisi bila tempat melepas fotonya lebih luas dari kolom ini; [extra] = tombol tambahan.
+ * [intake] diisi bila tempat melepas fotonya lebih luas dari kolom ini; [extra] = tombol tambahan; [above] = lampiran lain di atas tulisannya, dan
+ * [armed] = lampiran itu sudah cukup untuk dikirim tanpa tulisan.
  */
 @Composable
 internal fun TalkBar(
     value: TextFieldValue, onValue: (TextFieldValue) -> Unit, hint: String, photo: PendingPhoto?, onPhoto: (PendingPhoto?) -> Unit, sending: Boolean, onSend: () -> Unit,
-    modifier: Modifier = Modifier, focus: FocusRequester = remember { FocusRequester() }, prefix: String? = null, keys: (KeyEvent) -> Boolean = { false }, intake: PhotoIntake? = null, extra: @Composable RowScope.() -> Unit = {},
+    modifier: Modifier = Modifier, focus: FocusRequester = remember { FocusRequester() }, prefix: String? = null, keys: (KeyEvent) -> Boolean = { false }, intake: PhotoIntake? = null, armed: Boolean = false, above: @Composable () -> Unit = {}, extra: @Composable RowScope.() -> Unit = {},
 ) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
@@ -79,15 +80,16 @@ internal fun TalkBar(
         if (focused) InputKind.leave = leave
         onDispose { if (InputKind.leave === leave) InputKind.leave = null }
     }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(22.dp)
     Column(modifier.fillMaxWidth().then(if (intake == null) Modifier.photoDrop(own) { over = it } else Modifier).background(if (over) Nn.S2 else Nn.S1, shape).border(if (over) 2.dp else 1.dp, if (over) Nn.Gold else if (focused) Nn.Gold.copy(alpha = .75f) else Nn.Line, shape)) {
+        above()
         if (photo != null) Box(Modifier.padding(start = 12.dp, top = 12.dp)) {
             Image(photo.image, "Foto yang akan dikirim", Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
             IconBtn("x", "Buang foto", Modifier.align(Alignment.TopEnd).padding(4.dp).background(Color(0xCC000000), CircleShape), Color.White, 28.dp) { onPhoto(null) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.Bottom) {
             if (photos.busy) Box(Modifier.size(40.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(17.dp), Nn.Gold, 2.dp) }
-            else IconBtn("image", "Lampirkan foto", tint = Nn.Gold, size = 40.dp) { Photos.choose()?.let { f -> photos.take { Photos.prepare(f) } } }
+            else IconBtn("image", "Lampirkan foto", tint = if (photo != null) Nn.Gold else Nn.Soft, size = 40.dp) { Photos.choose()?.let { f -> photos.take { Photos.prepare(f) } } }
             Row(Modifier.weight(1f).heightIn(min = 40.dp).padding(horizontal = 4.dp, vertical = 9.dp), Arrangement.spacedBy(6.dp)) {
                 if (prefix != null) Text(prefix, fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, maxLines = 1)
                 Box(Modifier.weight(1f), Alignment.CenterStart) {
@@ -108,9 +110,9 @@ internal fun TalkBar(
                 }
             }
             extra()
-            val ready = (value.text.isNotBlank() || photo != null) && !sending
+            val ready = (value.text.isNotBlank() || photo != null || armed) && !sending
             if (sending) Box(Modifier.size(40.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(17.dp), Nn.RedT, 2.dp) }
-            else IconBtn("send", "Kirim", if (ready) Modifier.background(Nn.Red, RoundedCornerShape(12.dp)) else Modifier, Color.White, 40.dp, ready, onSend)
+            else IconBtn("send", "Kirim", if (ready) Modifier.background(Nn.Red, CircleShape) else Modifier, Color.White, 40.dp, ready, onSend)
         }
         if (value.text.length >= MAX_TEXT - 50) Text("${value.text.length}/$MAX_TEXT", Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 6.dp), fontSize = 12.sp, color = if (value.text.length >= MAX_TEXT) Nn.RedT else Nn.Mu)
     }

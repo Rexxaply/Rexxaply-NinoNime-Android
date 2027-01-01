@@ -1,5 +1,11 @@
 package com.ninonime.desktop.ui.chat
 
+import androidx.compose.foundation.layout.width
+import com.ninonime.desktop.ui.common.Cover
+import com.ninonime.app.ui.common.ShareCard
+import com.ninonime.app.data.ChatShare
+import com.ninonime.app.ui.common.Paper
+import com.ninonime.app.data.BubbleFeat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -61,6 +67,8 @@ internal interface BubbleEvents {
     fun jump(id: Long)
     fun sticker(key: String)
     fun tag(t: AnimeTag)
+    /** Kartu anime diketuk; [play] = langsung menonton episodenya. */
+    fun share(s: ChatShare, play: Boolean)
 }
 
 /** Satu pesan. Balas, Salin, dan Hapus ada di tombol ⋯ yang muncul saat didekati, dan di klik kanan. [lit] = baru saja dituju; [fresh] = baru masuk. */
@@ -103,12 +111,13 @@ internal fun ChatBubble(m: ChatMsg, head: Boolean, me: String?, lit: Boolean, fr
 @Composable
 private fun Body(m: ChatMsg, me: String?, theme: Int, on: BubbleEvents, modifier: Modifier) {
     val mark = if (!m.mine && ChatFlow.mentions(m.body, me)) Nn.Gold.copy(alpha = .55f) else null
-    val pic = m.photo
+    val pic = m.photo; val paper = BubbleFeat.of(theme)?.paper == true
     Column(modifier.padding(vertical = 6.dp).widthIn(max = 300.dp).bubble(theme, mark).padding(horizontal = if (pic != null) 5.dp else 13.dp, vertical = if (pic != null) 5.dp else 9.dp), Arrangement.spacedBy(5.dp)) {
-        ChatQuote(m) { m.replyTo?.let(on::jump) }
+        ChatQuote(m, paper) { m.replyTo?.let(on::jump) }
         if (pic != null) PhotoArt(pic, 280.dp)
         val inside = Modifier.padding(horizontal = if (pic != null) 8.dp else 0.dp)
-        if (m.body.isNotBlank()) Text(talkText(m.body, m.tags, me, on::tag), inside, fontSize = 14.5.sp, lineHeight = 21.sp, color = Nn.Tx)
-        Text(ChatFlow.clock(m.at), inside.align(Alignment.End), fontSize = 11.5.sp, color = Nn.Soft.copy(alpha = .85f))
+        if (m.text.isNotBlank()) Text(talkText(m.text, m.tags, me, paper, on::tag), inside, fontSize = 14.5.sp, lineHeight = 21.sp, color = if (paper) Paper.INK else Nn.Tx)
+        m.share?.let { s -> ShareCard(s, paper, { url, title, mod -> Cover(url, title, 50f, mod) }, inside.width(270.dp), { on.share(s, true) }) { on.share(s, false) } }
+        Text(ChatFlow.clock(m.at), inside.align(Alignment.End), fontSize = 11.5.sp, color = if (paper) Paper.MUTE else Nn.Soft.copy(alpha = .85f))
     }
 }
