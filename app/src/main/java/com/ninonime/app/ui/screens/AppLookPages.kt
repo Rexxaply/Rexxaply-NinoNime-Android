@@ -24,8 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,11 +39,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +63,7 @@ import com.ninonime.app.data.Chimes
 import com.ninonime.app.data.IconMood
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
+import kotlin.math.roundToInt
 
 /** Gambar ikon seperti di layar utama: kanvas ikon Android 108 bagian dan yang terlihat 72 di tengahnya. */
 @Composable
@@ -133,14 +140,27 @@ private fun IconCell(i: AppIcon, on: Boolean, modifier: Modifier) {
 @Composable
 internal fun SoundPage() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Text("Mengikuti volume HP, dan diam selama kamu menonton.", style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text("Volume", style = MaterialTheme.typography.titleSmall)
+            Text(if (Chimes.volume == 0) "Mati" else "${Chimes.volume}%", color = Nn.Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            Chimes.volume.toFloat(), { Chimes.slide(it.roundToInt()) }, Modifier.fillMaxWidth().semantics { contentDescription = "Volume suara aplikasi" }, valueRange = 0f..100f, onValueChangeFinished = { Chimes.settle() },
+            colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
+        )
+    }
     for (e in ChimeEvent.entries) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
         Text(e.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+        // pilihan yang sedang dipakai langsung terlihat walau letaknya jauh di kanan
+        val scroll = rememberScrollState(); var at by remember { mutableIntStateOf(-1) }
+        LaunchedEffect(at >= 0) { if (at > 0) scroll.scrollTo(at) }
+        Row(Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             for (c in Chime.entries) {
                 val on = Chimes.of(e) == c
                 Text(
                     c.label, color = if (on) Color(0xFF14100A) else Nn.Soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                    modifier = Modifier.semantics { selected = on }.clip(CircleShape).background(if (on) Nn.Gold else Nn.S2).clickable { Chimes.choose(e, c) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.then(if (on && at < 0) Modifier.onPlaced { at = it.positionInParent().x.toInt() } else Modifier).semantics { selected = on }.clip(CircleShape).background(if (on) Nn.Gold else Nn.S2).clickable { Chimes.choose(e, c) }.padding(horizontal = 14.dp, vertical = 10.dp),
                 )
             }
         }

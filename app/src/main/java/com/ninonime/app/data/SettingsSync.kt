@@ -33,6 +33,7 @@ object SettingsRules {
         flag("cari_grid"), flag("cat_grid"),
         // chat
         Key("chat_wall", Kind.TEXT) { v -> ChatWall.entries.any { it.id == v } }, Key("chat_enter", Kind.TEXT) { v -> EnterFx.entries.any { it.id == v } },
+        Key("chat_enter_plate", Kind.TEXT) { it.isEmpty() || Entrance.PLATE.matches(it) }, Key("chat_wall_own", Kind.TEXT) { it.isEmpty() || OwnWall.parse(it) != null },
     ).associateBy { it.name }
 
     /** Bentuk tulisan yang sama di semua perangkat; angka pecahan disimpan berbeda di HP dan PC. */

@@ -57,7 +57,7 @@ object ChatPresence {
     /** Id sesi aplikasi ini: yang mengetik di perangkat lain milik akun yang sama tetap terlihat, hanya diri sendiri yang disembunyikan. */
     private val sid: String = UUID.randomUUID().toString().take(12)
 
-    private fun trackMsg(ref: Int) = PresenceBook.track(TOPIC, ref.toString(), java.time.Instant.now().toString(), typing, myName, myAvatar, sid, coming?.fx?.id.orEmpty())
+    private fun trackMsg(ref: Int) = PresenceBook.track(TOPIC, ref.toString(), java.time.Instant.now().toString(), typing, myName, myAvatar, sid, coming?.fx?.id.orEmpty(), coming?.plate.orEmpty())
 
     /** Belum sempat terkirim karena soketnya belum tersambung. */
     @Volatile private var coming: Entrance? = null

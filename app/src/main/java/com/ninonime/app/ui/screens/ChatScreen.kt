@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.ChatBackdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,7 +93,6 @@ import com.ninonime.app.data.Social
 import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.UserHit
 import com.ninonime.app.data.source.SourceRegistry
-import com.ninonime.app.ui.common.ChatWallpaper
 import com.ninonime.app.ui.common.ChatWalls
 import com.ninonime.app.ui.common.reduceMotion
 import com.ninonime.app.ui.common.CoverImage
@@ -151,6 +151,7 @@ fun ChatScreen(onBack: () -> Unit) {
     var stickers by remember { mutableStateOf(false) }
     var walls by remember { mutableStateOf(false) }
     remember { ChatWalls.load() }
+    LaunchedEffect(Unit) { WallPhoto.load(ctx) }
     val still = reduceMotion()
     var stickerOpt by remember { mutableStateOf<String?>(null) }
     var userStickers by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -348,7 +349,7 @@ fun ChatScreen(onBack: () -> Unit) {
 
         // ---- daftar pesan ---- (latarnya sampai ke balik baris yang sedang mengetik)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        ChatWallpaper(ChatWalls.now, !still, Modifier.matchParentSize())
+        ChatBackdrop(!still, Modifier.matchParentSize())
         Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -410,7 +411,7 @@ fun ChatScreen(onBack: () -> Unit) {
                 }
             }
 
-            EnterHost(Enters.line, still, Enters::shown, Modifier.align(Alignment.TopCenter).padding(horizontal = 14.dp, vertical = 12.dp), { Avatar(it.name, it.avatar, 36) }) { e ->
+            EnterHost(Enters.line, still, Enters::shown, Modifier.align(Alignment.TopCenter).padding(horizontal = 14.dp, vertical = 12.dp), { Avatar(it.name, it.avatar, 36) }, { NameplateBg(it, Modifier.fillMaxSize(), animated = !still, cover = true) }) { e ->
                 NameText(e.name, lookOf("user", e.key, Enters.own(e)), 16f, Color.White)
             }
 

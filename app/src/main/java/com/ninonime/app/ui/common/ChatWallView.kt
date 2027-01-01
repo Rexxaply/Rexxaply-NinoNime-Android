@@ -1,5 +1,24 @@
 package com.ninonime.app.ui.common
 
+import com.ninonime.app.ui.screens.rememberFxTick
+import com.ninonime.app.ui.screens.fxTick
+import com.ninonime.app.ui.screens.LocalFxOn
+import com.ninonime.app.data.WallMotion
+import com.ninonime.app.data.OwnWall
+import com.ninonime.app.data.BubbleFeat
+import com.ninonime.app.data.BubbleArt
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -39,12 +58,35 @@ import com.ninonime.app.data.WallPen
 import kotlinx.coroutines.delay
 import java.util.concurrent.ConcurrentHashMap
 
-/** Latar Chat Publik pilihan pengguna; disamakan dengan akunnya lewat `SettingsSync`, jadi sama di HP dan PC. */
+/**
+ * Latar Chat Publik pilihan pengguna: salah satu [ChatWall], buatan sendiri ([own]), atau foto ([photo]). Dua yang pertama disamakan dengan akunnya lewat
+ * `SettingsSync`, jadi sama di HP dan PC. Fotonya hanya ada di perangkat ini dan tidak pernah dikirim ke mana pun.
+ */
 object ChatWalls {
     private const val KEY = "chat_wall"
+    private const val OWN = "chat_wall_own"
+    private const val DRAFT = "chat_wall_draft"
+    private const val PHOTO = "chat_wall_photo"
+    private const val DIM = "chat_wall_dim"
     var now by mutableStateOf(ChatWall.DOODLE); private set
-    fun load() { now = ChatWall.of(runCatching { Supa.prefs().getString(KEY, null) }.getOrNull()) }
-    fun pick(w: ChatWall) { now = w; Supa.prefs().edit().putString(KEY, w.id).apply() }
+    var own by mutableStateOf<OwnWall?>(null); private set
+    /** Fotonya sedang dipakai; gambarnya sendiri dimuat masing-masing aplikasi ke [photo]. */
+    var photoOn by mutableStateOf(false); private set
+    var photo by mutableStateOf<ImageBitmap?>(null)
+    /** Seberapa redup fotonya, 0 sampai 90 persen. */
+    var dim by mutableIntStateOf(45); private set
+    /** Buatan sendiri yang terakhir, untuk diubah lagi. */
+    val draft: OwnWall get() = own ?: OwnWall.parse(Supa.prefs().getString(DRAFT, null)) ?: OwnWall.START
+
+    fun load() {
+        val p = Supa.prefs()
+        now = ChatWall.of(runCatching { p.getString(KEY, null) }.getOrNull()); own = OwnWall.parse(p.getString(OWN, null)); photoOn = p.getBoolean(PHOTO, false); dim = p.getInt(DIM, 45).coerceIn(0, 90)
+    }
+    fun pick(w: ChatWall) { now = w; own = null; photoOn = false; Supa.prefs().edit().putString(KEY, w.id).putString(OWN, "").putBoolean(PHOTO, false).apply() }
+    fun pick(o: OwnWall) { own = o; photoOn = false; Supa.prefs().edit().putString(OWN, o.code).putString(DRAFT, o.code).putBoolean(PHOTO, false).apply() }
+    fun usePhoto(b: ImageBitmap?) { if (b != null) photo = b; photoOn = photo != null; Supa.prefs().edit().putBoolean(PHOTO, photoOn).apply() }
+    fun dropPhoto() { photo = null; photoOn = false; Supa.prefs().edit().putBoolean(PHOTO, false).apply() }
+    fun shade(v: Int, save: Boolean) { dim = v.coerceIn(0, 90); if (save) Supa.prefs().edit().putInt(DIM, dim).apply() }
 }
 
 private val paths = ConcurrentHashMap<String, Path>()
@@ -92,7 +134,29 @@ private class Tallest { var w = 0; var h = 0 }
  * Bagian yang diam digambar sekali lalu disimpan, dan tingginya tidak ikut menyusut saat papan ketik muncul.
  */
 @Composable
-internal fun ChatWallpaper(wall: ChatWall, moving: Boolean, modifier: Modifier = Modifier, view: Float? = null, awake: suspend () -> Unit = {}) {
+internal fun ChatWallpaper(wall: ChatWall, moving: Boolean, modifier: Modifier = Modifier, view: Float? = null, awake: suspend () -> Unit = {}) = Wallpaper(wall, moving, modifier, view, awake)
+
+/** Latar buatan sendiri; lihat [ChatWallpaper]. */
+@Composable
+internal fun OwnWallpaper(o: OwnWall, moving: Boolean, modifier: Modifier = Modifier, view: Float? = null, awake: suspend () -> Unit = {}) = Wallpaper(o, moving, modifier, view, awake)
+
+/** Latar yang sedang dipakai di layar chat. */
+@Composable
+internal fun ChatBackdrop(moving: Boolean, modifier: Modifier = Modifier, awake: suspend () -> Unit = {}) {
+    val photo = ChatWalls.photo
+    if (ChatWalls.photoOn && photo != null) PhotoWall(photo, ChatWalls.dim, modifier) else Wallpaper(ChatWalls.own ?: ChatWalls.now, moving, modifier, null, awake)
+}
+
+/** Foto memenuhi tempatnya, diredupkan [dim] persen supaya tulisannya terbaca. */
+@Composable
+internal fun PhotoWall(photo: ImageBitmap, dim: Int, modifier: Modifier = Modifier) = Steady(modifier) {
+    Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+    Box(Modifier.fillMaxSize().background(Color(0xFF05070C).copy(alpha = dim / 100f)))
+}
+
+/** Tingginya tidak ikut menyusut saat papan ketik muncul. */
+@Composable
+private fun Steady(modifier: Modifier, content: @Composable () -> Unit) {
     val tall = remember { Tallest() }
     Box(
         modifier.clipToBounds().layout { m, c ->
@@ -101,18 +165,22 @@ internal fun ChatWallpaper(wall: ChatWall, moving: Boolean, modifier: Modifier =
             val p = m.measure(Constraints.fixed(c.maxWidth, tall.h))
             layout(c.maxWidth, c.maxHeight) { p.place(0, 0) }
         },
-    ) {
-        Crossfade(wall, Modifier.fillMaxSize(), tween(420), label = "latar") { w ->
-            Box(Modifier.fillMaxSize()) {
-                Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) { paint(view) { p, x, y -> ChatWallArt.back(w, p, x, y) } }
-                if (w.moves) Moving(w, moving, view, awake)
-            }
+    ) { content() }
+}
+
+/** [look] = [ChatWall] atau [OwnWall]. */
+@Composable
+private fun Wallpaper(look: Any, moving: Boolean, modifier: Modifier, view: Float?, awake: suspend () -> Unit) = Steady(modifier) {
+    Crossfade(look, Modifier.fillMaxSize(), tween(420), label = "latar") { w ->
+        Box(Modifier.fillMaxSize()) {
+            Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) { paint(view) { p, x, y -> if (w is OwnWall) ChatWallArt.back(w, p, x, y) else ChatWallArt.back(w as ChatWall, p, x, y) } }
+            if (if (w is OwnWall) w.motion != WallMotion.NONE else (w as ChatWall).moves) Moving(w, moving, view, awake)
         }
     }
 }
 
 @Composable
-private fun Moving(w: ChatWall, moving: Boolean, view: Float?, awake: suspend () -> Unit) {
+private fun Moving(w: Any, moving: Boolean, view: Float?, awake: suspend () -> Unit) {
     val clock = remember { mutableFloatStateOf(2f) }
     val rest by rememberUpdatedState(awake)
     LaunchedEffect(moving) {
@@ -120,5 +188,34 @@ private fun Moving(w: ChatWall, moving: Boolean, view: Float?, awake: suspend ()
         val from = clock.floatValue; val start = withFrameNanos { it }
         while (true) { rest(); clock.floatValue = (from + (withFrameNanos { it } - start) / 1e9f) % 3_600f; delay(22) }
     }
-    Canvas(Modifier.fillMaxSize()) { val t = clock.floatValue; paint(view) { p, x, y -> ChatWallArt.front(w, p, x, y, t) } }
+    Canvas(Modifier.fillMaxSize()) { val t = clock.floatValue; paint(view) { p, x, y -> if (w is OwnWall) ChatWallArt.front(w.motion, p, x, y, t) else ChatWallArt.front(w as ChatWall, p, x, y, t) } }
+}
+
+/** Warna tulisan di bubble yang bahannya kertas terang ([BubbleFeat.paper]). */
+internal object Paper { val INK = Color(0xFF1A1C24); val MUTE = Color(0xFF6A6570); val NAME = Color(0xFF9A4B00); val TAG = Color(0xFF1B57B5); val QUOTE = Color(0xF0282C3A) }
+
+/**
+ * Bubble gratis [f]: isi, adegan di dalamnya, garis tepi, dan hiasan yang boleh keluar sedikit dari tepinya, jadi jangan dipotong. [mark] = garis
+ * sorotan. Bergerak mengikuti `FxClock` (satu jam untuk semua bubble) hanya selama [moving] dan `LocalFxOn`; yang diulang hanya gambarnya.
+ */
+@Composable
+internal fun Modifier.featBubble(f: BubbleFeat, mark: Color? = null, moving: Boolean = true): Modifier {
+    val tick = if (moving) rememberFxTick() else null; val on = LocalFxOn.current
+    return drawWithCache {
+        val w = size.width / density; val h = size.height / density; val p = BubbleArt.outline(f.shape, w, h)
+        val shape = Path().apply { moveTo(p[0] * density, p[1] * density); for (i in 2 until p.size step 2) lineTo(p[i] * density, p[i + 1] * density); close() }
+        val fill = Brush.verticalGradient(listOf(rgb(f.top), rgb(f.low))); val edge = Brush.verticalGradient(listOf(rgb(f.edge), rgb(f.edge2)))
+        // tiap bubble mulai dari saat yang berbeda supaya tidak bergerak serempak
+        val shift = (w * .71f + h * 1.37f) % 23f
+        val line = Stroke(f.width.dp.toPx(), join = StrokeJoin.Round); val hit = Stroke((f.width + .8f).dp.toPx(), join = StrokeJoin.Round)
+        onDrawBehind {
+            // mulai dari saat yang adegannya lengkap; diulang tiap jam supaya hitungannya tetap halus
+            val t = BubbleArt.STILL + if (tick == null) 0f else shift + fxTick(tick, on) % 90_000 * .04f
+            paint(null) { pen, a, b -> BubbleArt.under(f, pen, a, b, t) }
+            drawPath(shape, fill)
+            clipPath(shape) { paint(null) { pen, a, b -> BubbleArt.inside(f, pen, a, b, t) } }
+            if (mark != null) drawPath(shape, mark, style = hit) else drawPath(shape, edge, style = line)
+            paint(null) { pen, a, b -> BubbleArt.over(f, pen, a, b, t) }
+        }
+    }
 }

@@ -1,5 +1,7 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.Paper
+import com.ninonime.app.data.BubbleFeat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -89,7 +91,7 @@ internal val MENTION_RE = ChatFlow.MENTION
  * Isi pesan dengan @sebutan (emas, tebal) dan #judul anime (biru, bisa diketuk → Info anime).
  * Rentang yang bertumpuk dilewati; tag hanya yang dikirim bersama pesan (server sudah memastikan judulnya ada di teks).
  */
-internal fun chatText(body: String, tags: List<AnimeTag>, me: String?, onTag: (AnimeTag) -> Unit): AnnotatedString {
+internal fun chatText(body: String, tags: List<AnimeTag>, me: String?, paper: Boolean = false, onTag: (AnimeTag) -> Unit): AnnotatedString {
     class Span(val start: Int, val end: Int, val tag: AnimeTag?, val self: Boolean, val shown: String? = null)
     val spans = ArrayList<Span>()
     for (t in tags) {
@@ -112,10 +114,10 @@ internal fun chatText(body: String, tags: List<AnimeTag>, me: String?, onTag: (A
             val part = body.substring(s.start, s.end)
             if (s.tag != null) {
                 val tag = s.tag
-                withLink(LinkAnnotation.Clickable("anime:${tag.id}", TextLinkStyles(SpanStyle(color = TagBlue, fontWeight = FontWeight.SemiBold))) { onTag(tag) }) {
+                withLink(LinkAnnotation.Clickable("anime:${tag.id}", TextLinkStyles(SpanStyle(color = if (paper) Paper.TAG else TagBlue, fontWeight = FontWeight.SemiBold))) { onTag(tag) }) {
                     append(part)
                 }
-            } else withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.Bold, background = if (s.self) Nn.Gold.copy(alpha = 0.16f) else Color.Unspecified)) {
+            } else withStyle(SpanStyle(color = if (paper) Paper.NAME else Nn.Gold, fontWeight = FontWeight.Bold, background = if (s.self) Nn.Gold.copy(alpha = 0.16f) else Color.Unspecified)) {
                 append(s.shown ?: part)
             }
             at = s.end
@@ -220,11 +222,11 @@ internal fun ChatAvatar(name: String, url: String, l: LevelInfo, sz: Int = CHAT_
 
 /** Kutipan pesan yang dibalas (di dalam bubble). Ketuk → lompat ke pesan aslinya. */
 @Composable
-internal fun ChatQuote(m: ChatMsg, onTap: () -> Unit) {
+internal fun ChatQuote(m: ChatMsg, paper: Boolean = false, onTap: () -> Unit) {
     if (m.replyTo == null) return
     val gone = m.replyName == null
     Row(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x14FFFFFF)).clickable(enabled = !gone, onClick = onTap),
+        Modifier.clip(RoundedCornerShape(10.dp)).background(if (paper) Paper.QUOTE else Color(0x14FFFFFF)).clickable(enabled = !gone, onClick = onTap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(3.dp).height(38.dp).background(Nn.Gold.copy(alpha = 0.85f)))
@@ -358,12 +360,13 @@ internal fun ChatBubble(
                 if (head) ChatHead(m, onName, Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp))
                 if (m.sticker != null) {
                     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (m.replyTo != null) Box(Modifier.widthIn(max = 240.dp)) { ChatQuote(m, onQuote) }
+                        if (m.replyTo != null) Box(Modifier.widthIn(max = 240.dp)) { ChatQuote(m, onTap = onQuote) }
                         StickerImage(m.sticker, 132, Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onSticker, onLongClick = onTap), m.stickerRatio)
                         Text(clock(m.at), fontSize = 10.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 } else {
-                    val tier = if (mine) Style.chatOr(Frames.tierOf(m.level.lv)) else m.sChat.takeIf { it in 0 until Sov.COUNT } ?: Frames.tierOf(m.level.lv)
+                    val tier = if (mine) Style.chatOr(Frames.tierOf(m.level.lv)) else m.sChat.takeIf { it in 0 until BubbleFeat.COUNT } ?: Frames.tierOf(m.level.lv)
+                    val paper = BubbleFeat.of(tier)?.paper == true
                     val emph = when { picked -> Nn.Gold.copy(alpha = 0.7f); hit -> Nn.Gold.copy(alpha = 0.55f); else -> null }
                     Column(
                         Modifier.widthIn(max = 290.dp).padding(vertical = if (Sov.supported) 6.dp else 0.dp)
@@ -372,14 +375,14 @@ internal fun ChatBubble(
                             .padding(horizontal = if (m.photo != null) 0.dp else 12.dp, vertical = if (m.photo != null) 0.dp else 8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        ChatQuote(m, onQuote)
+                        ChatQuote(m, paper, onQuote)
                         m.photo?.let { p -> PhotoBox(p, 270.dp, onPhoto) }
                         if (m.body.isNotBlank()) Text(
-                            chatText(m.body, m.tags, me, onTag), fontSize = 14.sp, lineHeight = 20.sp, color = Nn.Tx,
+                            chatText(m.body, m.tags, me, paper, onTag), fontSize = 14.sp, lineHeight = 20.sp, color = if (paper) Paper.INK else Nn.Tx,
                             modifier = Modifier.padding(horizontal = if (m.photo != null) 8.dp else 0.dp),
                         )
                         Text(
-                            clock(m.at), fontSize = 10.sp, color = Nn.Mu,
+                            clock(m.at), fontSize = 10.sp, color = if (paper) Paper.MUTE else if (BubbleFeat.of(tier) != null) Nn.Soft else Nn.Mu,
                             modifier = Modifier.align(Alignment.End).padding(end = if (m.photo != null) 8.dp else 0.dp, bottom = if (m.photo != null) 4.dp else 0.dp),
                         )
                     }

@@ -1,5 +1,7 @@
 package com.ninonime.app.ui.common
 
+import com.ninonime.app.data.Enters
+import com.ninonime.app.data.CosmeticItem
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -61,7 +63,7 @@ private val Ease = CubicBezierEasing(.22f, 1f, .36f, 1f)
 
 /** Kartu orang yang baru masuk, satu per satu di atas daftar pesan. [onShown] = sudah selesai tampil. */
 @Composable
-internal fun EnterHost(line: List<Entrance>, still: Boolean, onShown: (Entrance) -> Unit, modifier: Modifier = Modifier, face: @Composable (Entrance) -> Unit, name: @Composable (Entrance) -> Unit) {
+internal fun EnterHost(line: List<Entrance>, still: Boolean, onShown: (Entrance) -> Unit, modifier: Modifier = Modifier, face: @Composable (Entrance) -> Unit, plate: @Composable (CosmeticItem) -> Unit = {}, name: @Composable (Entrance) -> Unit) {
     val e = line.firstOrNull() ?: return
     key(e) {
         val at = remember { Animatable(if (still) 1f else 0f) }
@@ -69,15 +71,16 @@ internal fun EnterHost(line: List<Entrance>, still: Boolean, onShown: (Entrance)
             at.animateTo(1f, tween(620, easing = Ease)); kotlinx.coroutines.delay(EntranceGate.SHOW_MS)
             at.animateTo(0f, tween(460)); onShown(e)
         }
-        EnterCard(e, still, modifier.graphicsLayer { val k = at.value; alpha = k; translationY = (k - 1) * 34.dp.toPx(); scaleX = .94f + .06f * k; scaleY = scaleX }, { face(e) }) { name(e) }
+        EnterCard(e, still, modifier.graphicsLayer { val k = at.value; alpha = k; translationY = (k - 1) * 34.dp.toPx(); scaleX = .94f + .06f * k; scaleY = scaleX }, { face(e) }, Enters.plateOf(e.plate), plate) { name(e) }
     }
 }
 
+/** [item] bukan null = nameplate itu, digambar [plate], menggantikan efeknya. */
 @Composable
-internal fun EnterCard(e: Entrance, still: Boolean, modifier: Modifier = Modifier, face: @Composable () -> Unit, name: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(20.dp); val light = rgb(e.fx.light)
+internal fun EnterCard(e: Entrance, still: Boolean, modifier: Modifier = Modifier, face: @Composable () -> Unit, item: CosmeticItem? = null, plate: @Composable (CosmeticItem) -> Unit = {}, name: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(20.dp); val light = if (item != null) Color(0xFFD5DBEA) else rgb(e.fx.light)
     Box(modifier.widthIn(max = 460.dp).fillMaxWidth().shadow(14.dp, shape).clip(shape).background(Brush.horizontalGradient(listOf(rgb(e.fx.a), rgb(e.fx.b)))).border(1.dp, light.copy(alpha = .4f), shape)) {
-        EnterArt(e.fx, still, Modifier.matchParentSize())
+        if (item != null) Box(Modifier.matchParentSize()) { plate(item) } else EnterArt(e.fx, still, Modifier.matchParentSize())
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).border(2.5.dp, light, CircleShape).padding(4.dp), Alignment.Center) { face() }
             Column(Modifier.weight(1f)) { name(); Text("masuk ke chat", color = lerp(light, Color.White, .6f), fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1) }
@@ -152,11 +155,10 @@ private fun DrawScope.paint(fx: EnterFx, t: Float, p: Path) {
     }
 }
 
-/** Pilihan efek masuk di pengaturan chat; yang dipilih langsung diperagakan. */
+/** Pilihan efek masuk di pengaturan chat; yang dipilih langsung diperagakan. [now] null = sedang memakai nameplate. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun EnterPicker(now: EnterFx, still: Boolean, modifier: Modifier = Modifier, sample: @Composable () -> Unit, onPick: (EnterFx) -> Unit) = Column(modifier.fillMaxWidth()) {
-    Text("Efek masuk", color = Color(0xFFF2F4F8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+internal fun EnterPicker(now: EnterFx?, modifier: Modifier = Modifier, sample: @Composable () -> Unit, onPick: (EnterFx) -> Unit) = Column(modifier.fillMaxWidth()) {
     Text(if (now == EnterFx.NONE) "Kamu masuk chat tanpa diumumkan." else "Terlihat oleh yang sedang di chat saat kamu masuk, paling sering sekali dalam 5 menit.", color = Color(0xFFA3ACBD), fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 1.dp))
     if (now != EnterFx.NONE) Box(Modifier.padding(top = 12.dp)) { sample() }
     FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {

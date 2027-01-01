@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.reduceMotion
+import com.ninonime.app.ui.common.featBubble
+import com.ninonime.app.data.BubbleFeat
 import android.graphics.RectF
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -20,6 +23,7 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 internal fun Modifier.chatFrame(tier: Int, emph: Color? = null): Modifier {
+    BubbleFeat.of(tier)?.let { return featBubble(it, emph, !reduceMotion()) }
     val ti = tier.coerceIn(0, Sov.COUNT - 1)
     val th = Sov.theme[ti]
     val ctx = LocalContext.current

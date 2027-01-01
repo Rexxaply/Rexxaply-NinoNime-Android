@@ -60,6 +60,13 @@ class FlashbackTest {
         assertFalse("enter" in PresenceBook.track("t", "1", "now", true, "Rexxa", "foto", "sid1")); assertFalse("name" in PresenceBook.track("t", "1", "now", false, "Rexxa", "foto", "sid1"))
     }
 
+    /** Aplikasi lama tidak kenal nameplate, jadi efek biasanya tetap ikut dikirim. */
+    @Test fun nameplateIkutDikirim() {
+        val id = "0a1b2c3d-0000-4000-8000-0a1b2c3d4e5f"; val s = PresenceBook.track("t", "1", "now", false, "R", "f", "s", "stardust", id); assertTrue("\"plate\":\"$id\"" in s && "\"enter\":\"stardust\"" in s)
+        val b = PresenceBook(); b.handle(diff("u1", "1", ""","enter":"stardust","plate":"$id","name":"A","sid":"x"""")); assertEquals(id, b.arrivals("aku").single().plate)
+        b.handle(diff("u2", "2", ""","enter":"stardust","plate":"../jahat","name":"B","sid":"y"""")); assertEquals("", b.arrivals("aku").single().plate)
+    }
+
     @Test fun satuOrangSekaliDalamLimaMenit() {
         val g = EntranceGate(); assertTrue(g.pass("a", 1_000, 0)); assertFalse(g.pass("a", 200_000, 0)); assertTrue(g.pass("b", 1_000, 1)); assertFalse(g.pass("c", 1_000, EntranceGate.MAX)); assertTrue(g.pass("a", 1_000 + EntranceGate.GAP_MS, 0))
     }

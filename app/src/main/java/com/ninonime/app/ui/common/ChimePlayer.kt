@@ -10,7 +10,7 @@ import com.ninonime.app.data.Chime
 import com.ninonime.app.data.Chimes
 import com.ninonime.app.ui.player.PlayerHost
 
-/** Membunyikan suara aplikasi di HP. Mengikuti volume dan mode senyap HP, dan diam selama video diputar. */
+/** Membunyikan suara aplikasi di HP. Mengikuti volume pilihan pengguna ([Chimes.gain]), volume dan mode senyap HP, dan diam selama video diputar. */
 object ChimePlayer {
     private var pool: SoundPool? = null
     private val loaded = HashMap<Chime, Int>()
@@ -41,10 +41,12 @@ object ChimePlayer {
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
         ).build().also { new ->
             // pertama kali dipakai: dibunyikan begitu selesai dimuat
-            new.setOnLoadCompleteListener { s, id, status -> if (status == 0) s.play(id, 1f, 1f, 1, 0, 1f) }
+            new.setOnLoadCompleteListener { s, id, status -> if (status == 0) s.ring(id) }
             pool = new
         }
         val id = loaded[c]
-        if (id == null) loaded[c] = p.load(ctx, file, 1) else p.play(id, 1f, 1f, 1, 0, 1f)
+        if (id == null) loaded[c] = p.load(ctx, file, 1) else p.ring(id)
     }
+
+    private fun SoundPool.ring(id: Int) { val v = Chimes.gain; play(id, v, v, 1, 0, 1f) }
 }

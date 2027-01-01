@@ -92,7 +92,7 @@ class PresenceBook(private val joinRef: String = "1") {
         for (x in ((v as? JsonObject)?.get("metas") as? JsonArray).orEmpty()) {
             val o = x as? JsonObject ?: continue
             fun t(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            if (t("enter").isNotEmpty() && came.size < 20) came += Entrance(key, t("name").take(30), t("avatar"), EnterFx.of(t("enter")), t("sid"))
+            if (t("enter").isNotEmpty() && came.size < 20) came += Entrance(key, t("name").take(30), t("avatar"), EnterFx.of(t("enter")), t("sid"), t("plate").takeIf(Entrance.PLATE::matches).orEmpty())
         }
     }
 
@@ -119,11 +119,11 @@ class PresenceBook(private val joinRef: String = "1") {
             put("access_token", token)
         }, ref, ref)
 
-        fun track(topic: String, ref: String, onlineAt: String, typing: Boolean = false, name: String = "", avatar: String = "", sid: String = "", enter: String = "") = msg(topic, "presence", buildJsonObject {
+        fun track(topic: String, ref: String, onlineAt: String, typing: Boolean = false, name: String = "", avatar: String = "", sid: String = "", enter: String = "", plate: String = "") = msg(topic, "presence", buildJsonObject {
             put("type", "presence"); put("event", "track")
             put("payload", buildJsonObject {
                 put("online_at", onlineAt)
-                if (enter.isNotEmpty()) put("enter", enter.take(20))
+                if (enter.isNotEmpty()) { put("enter", enter.take(20)); if (plate.isNotEmpty()) put("plate", plate) }
                 if (typing) put("typing", true)
                 if (typing || enter.isNotEmpty()) { put("sid", sid.take(40)); put("name", name.take(30)); if (avatar.length <= 300) put("avatar", avatar) }
             })

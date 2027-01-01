@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.NnToast
+import com.ninonime.app.data.Bubbles
+import com.ninonime.app.data.BubbleFeat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,12 +41,12 @@ import com.ninonime.app.ui.theme.Nn
  */
 @Composable
 internal fun StylePage() {
-    androidx.compose.runtime.LaunchedEffect(Unit) { Style.sync() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { Style.sync(); Bubbles.load() }
     val pr = Account.profile
     val lv = Level.of(pr?.exp ?: 0, pr?.role.orEmpty())
     val tier = Frames.tierOf(lv.lv)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Tampil di pesanmu sendiri dan di kartu profilmu. Tema rank terbuka saat rank-mu naik. Tema spesial terbuka kalau kamu punya bingkainya.", style = MaterialTheme.typography.bodySmall)
+        Text("Tampil di pesanmu sendiri dan di kartu profilmu. Tema rank terbuka saat rank-mu naik. Tema spesial terbuka kalau kamu punya bingkainya. Sisanya gratis, terbuka lewat pencapaian.", style = MaterialTheme.typography.bodySmall)
         Section("Bubble chat", "chat", tier, lv.rank, allowNone = false) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
                 Column(Modifier.chatFrame(Style.chatOr(tier)).padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -70,6 +73,7 @@ private fun Section(title: String, kind: String, tier: Int, rank: String, allowN
                 val name = if (i < 8) Level.ladder[i].name else Wallet.shop.firstOrNull { it.id == Sov.shopId(i) }?.name ?: Sov.shopId(i)
                 Chip(name, cur == i, Sov.theme[i].c2, Modifier.weight(1f), locked = !open) { if (open) Style.set(kind, i) }
             }
+            if (kind == "chat") for (f in BubbleFeat.entries) { val open = Bubbles.isOpen(f); Chip(f.title, cur == f.index, androidx.compose.ui.graphics.Color(0xFF000000.toInt() or f.edge), Modifier.weight(1f), locked = !open) { if (open) Style.set(kind, f.index) else NnToast.show("${f.need} untuk membuka bubble ini") } }
         }
     }
 }

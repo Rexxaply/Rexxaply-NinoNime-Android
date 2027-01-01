@@ -14,8 +14,10 @@ enum class EnterFx(val id: String, val title: String, val a: Int, val b: Int, va
     companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: NONE }
 }
 
-/** Seseorang baru membuka chat. [key] = id akunnya. */
-data class Entrance(val key: String, val name: String, val avatar: String, val fx: EnterFx, val sid: String = "")
+/** Seseorang baru membuka chat. [key] = id akunnya. [plate] = id nameplate untuk kartunya, kosong = memakai [fx]. */
+data class Entrance(val key: String, val name: String, val avatar: String, val fx: EnterFx, val sid: String = "", val plate: String = "") {
+    companion object { val PLATE = Regex("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$") }
+}
 
 /** Kapan kartu masuk boleh tampil: satu orang paling sering sekali dalam [GAP_MS], dan yang menunggu paling banyak [MAX]. */
 class EntranceGate {

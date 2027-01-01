@@ -1,5 +1,18 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import com.ninonime.app.ui.common.WallMakeTile
+import com.ninonime.app.ui.common.WallEditor
+import com.ninonime.app.ui.common.SetupTabs
+import com.ninonime.app.ui.common.SetupTab
+import com.ninonime.app.ui.common.PlatePicker
+import com.ninonime.app.ui.common.PhotoWall
+import com.ninonime.app.ui.common.PhotoDim
+import com.ninonime.app.ui.common.OwnWallpaper
+import com.ninonime.app.ui.common.LocalOpenTab
+import com.ninonime.app.ui.common.BubblePicker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,7 +75,10 @@ import com.ninonime.app.ui.theme.NnIcons
 @Composable
 internal fun ChatWallSheet(onClose: () -> Unit) {
     val still = reduceMotion()
-    var naming by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }; var making by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(SetupTab.WALL) }
+    val ctx = LocalContext.current; val pickPhoto = rememberWallPicker(); val openTab = LocalOpenTab.current
+    LaunchedEffect(Unit) { WallPhoto.load(ctx) }
     ModalBottomSheet(
         onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -74,23 +90,40 @@ internal fun ChatWallSheet(onClose: () -> Unit) {
                 Text("Pengaturan chat", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
                 Text("Semua pilihan di sini ikut terpasang di HP dan PC.", fontSize = 13.sp, lineHeight = 18.sp, color = Nn.Mu, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
                 NameRow { naming = true }
-                val face = Social.myAvatar
-                EnterPicker(Enters.mine, still, Modifier.padding(top = 18.dp, bottom = 4.dp), {
-                    EnterCard(Entrance("", Account.displayName, face, Enters.mine), still, face = { Avatar(Account.displayName, face, 36) }) { NameText(Account.displayName, NameLooks.mine, 16f, Color.White) }
-                }, Enters::pick)
-                Text("Latar chat", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
-                Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
-                    ChatWall.entries.chunked(cols).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { w -> WallTile(w, w == ChatWalls.now, !still, Modifier.weight(1f)) { ChatWalls.pick(w) } }
-                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                SetupTabs(tab, Modifier.padding(top = 14.dp, bottom = 14.dp)) { tab = it }
+                when (tab) {
+                    SetupTab.WALL -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        val photo = ChatWalls.photo
+                        if (ChatWalls.photoOn && photo != null) PhotoDim(onChange = pickPhoto) { WallPhoto.drop(ctx) }
+                        // dua ubin pertama: buatan sendiri dan foto
+                        (listOf("own", "photo") + ChatWall.entries).chunked(cols).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                row.forEach { w ->
+                                    val m = Modifier.weight(1f); val plain = !ChatWalls.photoOn && ChatWalls.own == null
+                                    when (w) {
+                                        "own" -> { val o = ChatWalls.own; WallMakeTile("Buatanmu", !ChatWalls.photoOn && o != null, m, if (o == null) "Buat\nsendiri" else "Ubah", { making = true }) { if (o != null) OwnWallpaper(o, !still, Modifier.fillMaxSize(), view = 340f) } }
+                                        "photo" -> WallMakeTile("Foto", ChatWalls.photoOn, m, if (photo == null) "Dari\ngaleri" else if (ChatWalls.photoOn) "Dipakai" else "Pakai", { if (photo == null) pickPhoto() else ChatWalls.usePhoto(null) }) { if (photo != null) PhotoWall(photo, ChatWalls.dim, Modifier.fillMaxSize()) }
+                                        is ChatWall -> WallTile(w, plain && w == ChatWalls.now, !still, m) { ChatWalls.pick(w) }
+                                    }
+                                }
+                                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
+                    }
+                    SetupTab.BUBBLE -> BubblePicker(!still)
+                    SetupTab.ENTER -> Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        val face = Social.myAvatar; val plate = Enters.plateOf(Enters.plate)
+                        EnterPicker(if (Enters.plate.isEmpty()) Enters.mine else null, sample = {
+                            EnterCard(Entrance("", Account.displayName, face, Enters.mine), still, face = { Avatar(Account.displayName, face, 36) }, item = plate, plate = { NameplateBg(it, Modifier.fillMaxSize(), animated = !still, cover = true) }) { NameText(Account.displayName, NameLooks.mine, 16f, Color.White) }
+                        }, onPick = Enters::pick)
+                        PlatePicker(onShop = { onClose(); AkunStore.page = "store"; openTab("akun") }) { c -> NameplateBg(c, Modifier.fillMaxSize(), animated = false, cover = true) }
                     }
                 }
             }
         }
     }
     if (naming) NameStyleSheet { naming = false }
+    if (making) WallMakeSheet { making = false }
 }
 
 /** Jalan pintas ke gaya nama; itu yang dilihat semua orang di chat. */
@@ -123,5 +156,19 @@ private fun WallTile(w: ChatWall, on: Boolean, moving: Boolean, modifier: Modifi
             }
         }
         Text(w.title, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Nn.Tx else Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 7.dp, bottom = 3.dp))
+    }
+}
+
+/** Membuat latar sendiri, di atas pengaturan chat. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WallMakeSheet(onClose: () -> Unit) = ModalBottomSheet(
+    onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
+) {
+    Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * .88f).dp).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp)) {
+        Text("Buat latar sendiri", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
+        WallEditor(remember { ChatWalls.draft }, !reduceMotion()) { ChatWalls.pick(it); onClose() }
     }
 }
