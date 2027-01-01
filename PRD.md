@@ -171,7 +171,7 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 
 16. `nn-title-share.sql` tautan bagikan halaman Info (`/i/`). Jalankan sesudah `nn-chapter-share.sql`; memakai kuota harian yang sama.
 
-17. `nn-gaya-nama.sql` gaya nama: kolom `nn_profiles.name_look` dan fungsi `nn_name_look_get`, `nn_name_look_set`, `nn_name_looks`. Berdiri sendiri. Sudah dijalankan 1 Januari 2027.
+17. `nn-gaya-nama.sql` gaya nama: kolom `nn_profiles.name_look` dan fungsi `nn_name_look_get`, `nn_name_look_set`, `nn_name_looks`. Berdiri sendiri. Sudah dijalankan 1 Januari 2027, termasuk 20 huruf dan warna bebas (2 sampai 5 warna).
 
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 

@@ -36,12 +36,28 @@ class NameLookTest {
     }
 
     private fun box(name: String, s: Float) = NameBox(name.length * s * .6f, s, FloatArray(name.length * 2) { (it / 2 + it % 2) * s * .6f }, name)
-    private fun draw(fx: NameFx, t: Float, name: String = "Rexxaply", s: Float = 40f, dense: Float = 1f) = Log().also { NameFxArt.draw(NameLook(NameFont.PLAIN, fx, 0xFFD36B, 0xFF6B70), it, box(name, s), t, dense) }
+    private fun draw(fx: NameFx, t: Float, name: String = "Rexxaply", s: Float = 40f, dense: Float = 1f) = Log().also { NameFxArt.draw(NameLook(NameFont.PLAIN, fx), it, box(name, s), t, dense) }
 
     @Test fun `kode gaya bolak-balik sama, yang asing jadi nama biasa`() {
-        for (f in NameFont.entries) for (x in NameFx.entries) { val l = NameLook(f, x, 0x00FF10, 0xFFFFFF); assertEquals(l, NameLook.parse(l.code)) }
-        assertEquals("komik:api:FFD36B:00000A", NameLook(NameFont.COMIC, NameFx.FIRE, 0xFFD36B, 10).code)
-        for (s in listOf(null, "", "komik:api", "komik:apa:FFFFFF:FFFFFF", "huruf:api:FFFFFF:FFFFFF", "komik:api:FFFFF:FFFFFF", "komik:api:gggggg:FFFFFF")) assertNull(NameLook.parse(s))
+        for (f in NameFont.entries) for (x in NameFx.entries) for (c in x.ready + listOf(x.palette.map { 0x00FF10 })) { val l = NameLook(f, x, c); assertEquals(l, NameLook.parse(l.code)) }
+        assertEquals("komik:api:FFE58A:00000A:F0401A", NameLook(NameFont.COMIC, NameFx.FIRE, 0xFFE58A, 10).code)
+        for (s in listOf(null, "", "komik:api", "komik:api:FFFFFF", "komik:apa:FFFFFF:FFFFFF", "huruf:api:FFFFFF:FFFFFF", "komik:api:FFFFF:FFFFFF", "komik:api:gggggg:FFFFFF", "komik:api" + ":FFFFFF".repeat(6))) assertNull(NameLook.parse(s))
+    }
+
+    @Test fun `gaya dari versi pertama tetap tampil seperti dulu`() {
+        // dua warna yang ikut tersimpan padahal efeknya belum bisa diwarnai tidak boleh mengubah warnanya
+        assertEquals(NameLook(NameFont.COMIC, NameFx.FIRE), NameLook.parse("komik:api:FFFFFF:FFD36B")); assertEquals(NameFx.TOON.palette, NameLook.parse("komik:toon:FFFFFF:FFD36B")!!.colors)
+        assertEquals(listOf(0x112233, 0x445566), NameLook.parse("komik:gradasi:112233:445566")!!.colors); assertEquals(listOf(0x112233), NameLook.parse("biasa:neon:112233:445566")!!.colors)
+        for (x in NameFx.entries) { val n = NameLook(NameFont.PLAIN, x).code.split(':').size - 2; if (x.first) assertEquals(2, n) else assertTrue("$x", n in 3..5) }
+    }
+
+    @Test fun `tiap bagian efek benar-benar ikut warnanya`() {
+        for (x in NameFx.entries) {
+            assertEquals(x.parts.size, x.palette.size); assertTrue(x.palette.size in 1..5); assertEquals(x.palette, x.ready[0].let { if (x == NameFx.PLAIN) x.palette else it })
+            fun ops(c: List<Int>) = (0..30).map { t -> Log().also { NameFxArt.draw(NameLook(NameFont.PLAIN, x, c), it, box("Rexxaply", 40f), t * .1f, 1f) }.ops.toString() }
+            val plain = ops(x.palette)
+            for (i in x.palette.indices) assertNotEquals("$x ${x.parts[i]}", plain, ops(x.palette.toMutableList().also { it[i] = 0x123456 }))
+        }
     }
 
     @Test fun `semua efek aman digambar kapan pun, untuk nama sependek dan sepanjang apa pun`() {
