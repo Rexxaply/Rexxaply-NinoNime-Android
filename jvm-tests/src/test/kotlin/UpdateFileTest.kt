@@ -50,6 +50,16 @@ class UpdateFileTest {
         assertTrue(save().readBytes().contentEquals(apk))
     }
 
+    @Test fun `berkas yang sudah diganti diketahui sebelum diunduh`() {
+        val never = object : InputStream() { override fun read(): Int = error("tidak boleh dibaca"); override fun read(b: ByteArray, off: Int, len: Int): Int = error("tidak boleh dibaca") }
+        fun get(length: (Long) -> Long, s: (Int) -> InputStream) = UpdateFile.save(dir, "1", sha, apk.size.toLong(), {}, {}) { UpdateFile.Body(if (it > 0) 206 else 200, s(it.toInt()), length(it)) }
+        fails<StaleUpdate> { get({ apk.size + 9L }) { never } }
+        fails<IOException> { get({ -1 }) { cut(100_000) } }      // sebagian sudah terunduh, lalu berkasnya diganti
+        fails<StaleUpdate> { get({ apk.size + 9L - it }) { never } }; assertEquals(0, dir.listFiles()!!.size)
+        fails<IOException> { get({ apk.size.toLong() }) { cut(100_000) } }
+        assertTrue(get({ apk.size - it }) { ByteArrayInputStream(apk, it, apk.size - it) }.readBytes().contentEquals(apk))
+    }
+
     @Test fun `unduhan pendek atau galat server bukan pembaruan`() {
         fails<IOException> { save { ByteArrayInputStream(apk, 0, 10) } }
         fails<IOException> { save(code = 404) }

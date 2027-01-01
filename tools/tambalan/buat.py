@@ -3,12 +3,13 @@
 FOLDER_LAMA berisi <versionCode>.apk. Hasilnya tambalan-<versionCode>.bin dan daftar.json (SHA-256 APK lama -> tambalannya).
 Formatnya dibaca app/src/main/java/com/ninonime/app/data/BinaryPatch.kt; ubah keduanya bersama-sama.
 """
-import hashlib, json, pathlib, struct, sys, zlib
+import hashlib, json, os, pathlib, struct, sys, time, zlib
 from concurrent.futures import ProcessPoolExecutor
 
 import bsdiff4.core
 
 WORTH = 0.5  # tambalan yang lebih besar dari separuh APK tidak dipakai
+BUDGET = 10 * 60  # detik; lewat dari ini, versi tertua yang belum dimulai dilewati supaya rilisnya tidak tertahan
 
 
 def pack(old: bytes, new: bytes) -> bytes:
@@ -29,7 +30,9 @@ def sha(b: bytes) -> str:
 
 
 def one(job):
-    old_file, new_file, out_dir = job
+    old_file, new_file, out_dir, until = job
+    if time.time() > until:
+        return None
     old = pathlib.Path(old_file).read_bytes()
     patch = pack(old, pathlib.Path(new_file).read_bytes())
     name = f"tambalan-{pathlib.Path(old_file).stem}.bin"
@@ -39,10 +42,14 @@ def one(job):
 
 def main(new_file, old_dir, out_dir):
     size = pathlib.Path(new_file).stat().st_size
-    olds = sorted(pathlib.Path(old_dir).glob("[0-9]*.apk"), key=lambda p: int(p.stem))
-    # satu tambalan butuh sekitar 1,5 GB memori, jadi paling banyak tiga sekaligus
-    with ProcessPoolExecutor(3) as pool:
-        found = dict(pool.map(one, [(str(p), new_file, out_dir) for p in olds]))
+    olds = sorted(pathlib.Path(old_dir).glob("[0-9]*.apk"), key=lambda p: int(p.stem), reverse=True)  # terbaru dulu: paling banyak dipakai
+    until = time.time() + BUDGET
+    # satu tambalan butuh sekitar 1,5 GB memori, jadi paling banyak empat sekaligus
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        done = list(pool.map(one, [(str(p), new_file, out_dir, until) for p in olds]))
+    found = dict(r for r in done if r)
+    if len(found) < len(olds):
+        print(f"{len(olds) - len(found)} versi tertua dilewati karena waktunya habis")
     kept = {}
     for key, p in found.items():
         if p["size"] <= size * WORTH:

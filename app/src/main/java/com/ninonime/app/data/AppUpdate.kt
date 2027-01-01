@@ -99,7 +99,11 @@ object AppUpdate {
         run = scope.launch {
             try {
                 if (u.sha256.isEmpty()) throw Problem("Versi ini hanya bisa diunduh lewat browser.")
-                val (info, file) = ensure(u)
+                // penawarannya bisa sudah lama tampil sementara rilis baru menyusul: pastikan yang terbaru dulu, supaya tidak mengunduh dua kali
+                val now = if (ready(u) || prep?.isActive == true) u else Updater.refetch() ?: u
+                ensureActive()
+                target = now
+                val (info, file) = ensure(now)
                 target = info
                 delay(900)      // logo sempat terisi penuh walau berkasnya sudah siap
                 install(file)
@@ -161,7 +165,7 @@ object AppUpdate {
     private fun get(url: String, from: Long): UpdateFile.Body {
         val r = http.newCall(Request.Builder().url(url).apply { if (from > 0) header("Range", "bytes=$from-") }.build()).execute()
         if (r.code == 404) { r.close(); throw StaleUpdate() }        // rilisnya sudah digantikan yang lebih baru
-        return UpdateFile.Body(r.code, r.body?.byteStream() ?: throw IOException("kosong"))
+        return UpdateFile.Body(r.code, r.body?.byteStream() ?: throw IOException("kosong"), r.body?.contentLength() ?: -1L)
     }
 
     fun canInstall(): Boolean = app.packageManager.canRequestPackageInstalls()

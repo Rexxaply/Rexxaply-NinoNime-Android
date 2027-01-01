@@ -11,7 +11,8 @@ class StaleUpdate : IOException("Berkas pembaruan tidak cocok")
 
 /** Mengunduh APK pembaruan ke HP: bisa dilanjutkan bila terputus, dan hanya diterima bila SHA-256-nya cocok (murni, diuji jvm-tests). */
 object UpdateFile {
-    class Body(val code: Int, val stream: InputStream)
+    /** [length] = panjang kiriman menurut server; -1 = tidak disebut. */
+    class Body(val code: Int, val stream: InputStream, val length: Long = -1)
 
     private val SHA = Regex("[0-9a-f]{64}")
     fun validSha(s: String): String = s.trim().lowercase().takeIf { SHA.matches(it) }.orEmpty()
@@ -33,6 +34,8 @@ object UpdateFile {
                 if (b.code != 200 && b.code != 206) throw IOException("HTTP ${b.code}")
                 val resume = from > 0 && b.code == 206
                 var n = if (resume) from else 0L
+                // panjangnya lain: berkasnya sudah diganti rilis baru, jadi tidak perlu diunduh sampai habis dulu untuk mengetahuinya
+                if (size > 0 && b.length >= 0 && n + b.length != size) { part.delete(); throw StaleUpdate() }
                 progress(n)
                 FileOutputStream(part, resume).use { out ->
                     val buf = ByteArray(64 * 1024)

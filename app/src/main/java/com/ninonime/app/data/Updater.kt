@@ -131,9 +131,9 @@ object Updater {
         return null
     }
 
-    /** Berkas yang ditawarkan sudah digantikan rilis yang lebih baru: tawarkan yang baru. null = tidak ada yang lebih baru. */
+    /** Ambil keterangan rilis terbaru yang bisa dipasang langsung, lalu tawarkan yang itu. null = tidak ada atau tidak terjangkau. */
     internal suspend fun refetch(): UpdateInfo? {
-        val i = runCatching { withContext(Dispatchers.IO) { fetch() } }.getOrNull()?.takeIf { newer(it.version, BuildConfig.VERSION_NAME) } ?: return null
+        val i = runCatching { withContext(Dispatchers.IO) { fetch() } }.getOrNull()?.takeIf { it.sha256.isNotEmpty() && newer(it.version, BuildConfig.VERSION_NAME) } ?: return null
         latest = i
         if (offer != null) offer = i
         return i

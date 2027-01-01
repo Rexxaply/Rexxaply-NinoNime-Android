@@ -113,11 +113,11 @@ jobs:
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
 
-      # tambalan dari enam APK terakhir, supaya pembaruan di HP cukup mengunduh yang berubah. Gagal = rilis tetap jalan, HP mengunduh penuh.
+      # tambalan dari 24 APK terakhir (sekitar dua hari rilis dev), supaya pembaruan di HP cukup mengunduh yang berubah. Gagal = rilis tetap jalan, HP mengunduh penuh.
       # Token rilis hanya ada di langkah pengambilan arsip; paket pip dan uji di langkah sesudahnya berjalan tanpa token
       - name: Ambil arsip untuk tambalan
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 8
         env:
           GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN || github.token }}
           GH_REPO: Rexxaply/Rexxaply-NinoNime-Android
@@ -127,10 +127,10 @@ jobs:
 
       - name: Tambalan dari versi sebelumnya
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 18
         run: |
           mkdir -p lama tambal
-          ls lama | sort -n | head -n -6 | while read -r f; do rm "lama/$f"; done
+          ls lama | sort -n | head -n -24 | while read -r f; do rm "lama/$f"; done
           python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install --require-hashes --only-binary :all: -r tools/tambalan/requirements.txt
           "$RUNNER_TEMP/py/bin/python" tools/tambalan/buat.py "$OUT" lama tambal
           # dicoba dengan kode yang sama seperti di HP sebelum diterbitkan
@@ -175,7 +175,7 @@ jobs:
           A="arsip-$GITHUB_REF_NAME"; cp "$OUT" "$CODE.apk"
           gh release view "$A" >/dev/null 2>&1 || gh release create "$A" --prerelease ${RELEASE_SHA:+--target "$RELEASE_SHA"} --title "Arsip APK ($GITHUB_REF_NAME)" --notes "APK lama untuk membuat tambalan pembaruan. Untuk memasang, pakai rilis $TAG."
           gh release upload "$A" "$CODE.apk" --clobber
-          gh release view "$A" --json assets -q '.assets[].name' | grep -E '^[0-9]+\.apk$' | sort -n | head -n -6 | while read -r f; do gh release delete-asset "$A" "$f" --yes; done
+          gh release view "$A" --json assets -q '.assets[].name' | grep -E '^[0-9]+\.apk$' | sort -n | head -n -24 | while read -r f; do gh release delete-asset "$A" "$f" --yes; done
 
       # Push pembaruan ke semua perangkat lewat FCM topic (rilis main; yang dev di langkah sesudahnya). Aplikasi lama membuka halaman unduhan, yang baru membuka penawaran di dalam aplikasi. Secret FCM_SERVICE_ACCOUNT_JSON kosong → dilewati dengan peringatan, rilis tidak gagal.
       - name: Push pembaruan (FCM)
