@@ -49,7 +49,7 @@ internal fun MineBar(board: LeaderBoard?, worn: Equipped?, hold: Boolean, max: D
     val total = me?.total ?: p?.exp ?: 0L; val role = me?.role ?: p?.role.orEmpty()
     val lvi = remember(total, role) { Level.of(total, role) }
     val items = board?.items.orEmpty()
-    val line = LeaderRules.mineLine(me?.rank, me?.exp ?: 0L, me?.let { m -> items.firstOrNull { it.rank == m.rank - 1 }?.exp }, items.lastOrNull()?.exp, board != null, Leader.failed, role, ::fmtExp)
+    val line = LeaderRules.mineLine(me?.rank, me?.exp ?: 0L, me?.let { m -> items.firstOrNull { it.rank == m.rank - 1 }?.exp }, items.lastOrNull()?.exp, board != null, Leader.failed, role, fmt = ::fmtExp)
     val name = me?.name ?: p?.name?.ifBlank { null } ?: Account.displayName
     Box(
         modifier.fillMaxWidth().drawBehind {
