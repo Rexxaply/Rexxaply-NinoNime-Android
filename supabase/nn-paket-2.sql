@@ -1,14 +1,7 @@
--- Paket 2: lencana tester awal, rekap bulan lalu, bandingkan rekap, dan peta jalan fitur.
+-- Paket 2: rekap bulan lalu, bandingkan rekap, dan peta jalan fitur.
 -- Jalankan sekali di SQL Editor (setelah nn-recap-sync.sql dan nn-profile-page.sql). Aman dijalankan ulang.
 
--- =====================================================================
--- 1. Lencana tester awal: semua yang sudah bergabung sebelum 1 Januari 2027 WIB. Untuk mengganti batasnya, ubah tanggal di bawah.
--- =====================================================================
-create or replace function public.nn_testers() returns json language sql stable security definer set search_path = public as $$
-  select case when auth.uid() is null then '[]'::json else coalesce((
-    select json_agg(lower(np.username) order by np.created_at) from public.nn_profiles np
-    where np.user_id is not null and np.username is not null and np.created_at < timestamptz '2027-01-01 00:00+07'), '[]'::json) end;
-$$;
+-- Lencana tester ada di nn-tester.sql.
 
 -- =====================================================================
 -- 2. Rekap satu bulan kalender WIB
@@ -142,7 +135,7 @@ select * from (values
 -- =====================================================================
 revoke all on function public.nn_month_stats(uuid, date) from public, anon, authenticated;
 do $$ declare f text; begin
-  foreach f in array array['nn_testers()', 'nn_recap_month(date)', 'nn_recap_vs(text,date)', 'nn_roadmap_list()', 'nn_roadmap_vote(bigint,boolean)', 'nn_roadmap_save(bigint,text,text,text)'] loop
+  foreach f in array array['nn_recap_month(date)', 'nn_recap_vs(text,date)', 'nn_roadmap_list()', 'nn_roadmap_vote(bigint,boolean)', 'nn_roadmap_save(bigint,text,text,text)'] loop
     execute format('revoke all on function public.%s from public, anon', f); execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;

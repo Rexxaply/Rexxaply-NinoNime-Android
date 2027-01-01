@@ -72,7 +72,7 @@ private val Ink = Color(0xFF14100A)
 private fun Pill(text: String, back: Color, ink: Color, modifier: Modifier = Modifier, onClick: () -> Unit) =
     Box(modifier.heightIn(min = 40.dp).clip(CircleShape).background(back).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp), Alignment.Center) { Text(text, color = ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 
-// ---------------------------------------------------------------- lencana tester awal
+// ---------------------------------------------------------------- lencana tester
 /** Pil TESTER di samping nama. [big] = di halaman profil. */
 @Composable
 internal fun TesterPill(modifier: Modifier = Modifier, big: Boolean = false) = Text(
@@ -86,7 +86,7 @@ internal fun TesterCard(modifier: Modifier = Modifier, mascot: @Composable () ->
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF123F45), Color(0xFF14294A)))).padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(58.dp)) { mascot() }
         Column(Modifier.weight(1f)) {
-            Text("Tester awal", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+            Text("Tester", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
             Text(Testers.NOTE, color = Color(0xFFC5DDE4), fontSize = 12.5.sp, lineHeight = 18.sp)
         }
     }

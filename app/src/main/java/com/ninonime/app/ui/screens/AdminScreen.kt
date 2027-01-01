@@ -97,11 +97,12 @@ fun AdminScreen(onBack: () -> Unit) {
             Text("Panel developer", style = MaterialTheme.typography.titleLarge)
         }
 
-        val devTabs = listOf("Ringkasan", "Pengumuman", "Moderasi", "Pendukung", "Keypass", "Domain", "Kesehatan", "Ninokuu", "Database")
+        val devTabs = listOf("Ringkasan", "Pengumuman", "Moderasi", "Pendukung", "Keypass", "Domain", "Kesehatan", "Ninokuu", "Database", "Tester")
+        val order = listOf(0, 1, 2, 3, 9, 4, 5, 6, 7, 8)
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
-            MorphChips(devTabs.mapIndexed { i, l -> "$i" to l }, "$tab", pill = Nn.Gold.copy(alpha = .22f), activeFg = Nn.Gold, padH = 12.dp, padV = 9.dp) { tab = it.toInt() }
+            MorphChips(order.map { "$it" to devTabs[it] }, "$tab", pill = Nn.Gold.copy(alpha = .22f), activeFg = Nn.Gold, padH = 12.dp, padV = 9.dp) { tab = it.toInt() }
         }
-        when (tab) { 0 -> DevOverview(); 1 -> DevAnnounce(); 2 -> DevModerate(); 3 -> { DevSupport(); DevMature() }; 5 -> DevConfig(); 6 -> DevHealth(); 7 -> DevNinokuu(); 8 -> DevDatabase() }
+        when (tab) { 0 -> DevOverview(); 1 -> DevAnnounce(); 2 -> DevModerate(); 3 -> { DevSupport(); DevMature() }; 5 -> DevConfig(); 6 -> DevHealth(); 7 -> DevNinokuu(); 8 -> DevDatabase(); 9 -> DevTester() }
         if (tab == 4) Column {
         // ---- buat keypass ----
         Card {
