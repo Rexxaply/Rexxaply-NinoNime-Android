@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
@@ -125,34 +126,30 @@ internal fun FinishView(title: String, line: String, still: Boolean, onShare: ((
 private fun Pill(text: String, back: Color, ink: Color, modifier: Modifier = Modifier, onClick: () -> Unit) =
     Box(modifier.heightIn(min = 48.dp).clip(CircleShape).background(back).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), Alignment.Center) { Text(text, color = ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 
+/** Kartunya menumpuk sebagian tepi bawah spanduk. */
+private val OVERLAP = 46.dp
+
 /**
- * Ulang tahun karakter di Beranda: judul, hadiah, dan deretan kartunya ([cards], milik HP dan PC masing-masing). Maskotnya berdiri di tepi atas.
- * [gift] = koin yang bisa diambil, 0 = tanpa hadiah.
+ * Ulang tahun karakter di Beranda: spanduk dengan maskotnya, dan deretan kartu ([cards], milik HP dan PC masing-masing) yang menumpuk tepi bawahnya.
+ * [gift] = koin yang bisa diambil, 0 = tanpa hadiah. [side] = jarak spanduk dari tepi.
  */
 @Composable
-internal fun BirthdayShelf(title: String, date: String, gift: Int, busy: Boolean, onTake: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, mascot: @Composable () -> Unit, cards: @Composable () -> Unit) {
+internal fun BirthdayShelf(title: String, date: String, gift: Int, busy: Boolean, onTake: () -> Unit, modifier: Modifier = Modifier, side: Dp = 0.dp, mascot: @Composable () -> Unit, cards: @Composable () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
-    Box(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(-OVERLAP)) {
         // tanpa dipotong mengikuti bentuknya, supaya telinga maskot boleh melewati tepi atas
-        Column(Modifier.padding(top = 26.dp).fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF5A2A4C), Color(0xFF2B2138), Color(0xFF161C28))), shape).border(1.dp, Color(0x2EFF9CC2), shape).padding(bottom = 16.dp)) {
-            Box(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(start = 18.dp, top = 16.dp, end = 146.dp, bottom = 12.dp).heightIn(min = 76.dp), Arrangement.spacedBy(2.dp)) {
-                    if (date.isNotEmpty()) Text(date, color = Color(0xFFFFB3CF), fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text(title, color = Color.White, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
-                    if (gift > 0) Box(Modifier.padding(top = 8.dp).clip(CircleShape).background(Gold).clickable(enabled = !busy, onClick = onTake).padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        Text(if (busy) "Mengambil…" else "Ambil $gift koin", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-                // berdiri tepat di atas deretan kartu, setinggi apa pun tulisannya
-                Box(Modifier.matchParentSize().padding(end = 32.dp), Alignment.BottomEnd) { Box(Modifier.wrapContentSize(Alignment.BottomEnd, unbounded = true).size(124.dp)) { mascot() } }
+        Box(Modifier.padding(horizontal = side).padding(top = 26.dp).fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF8E1F4B), Color(0xFF5A1D45), Color(0xFF2B1836))), shape).border(1.dp, Color(0x33FF9CC2), shape)) {
+            Column(Modifier.padding(start = 18.dp, top = 18.dp, end = 138.dp, bottom = OVERLAP + 16.dp).heightIn(min = 72.dp), Arrangement.spacedBy(3.dp)) {
+                if (date.isNotEmpty()) Text(date, color = Color(0xFFFFB3CF), fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, color = Color.White, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
+                if (gift > 0) Box(Modifier.padding(top = 7.dp).clip(CircleShape).background(Gold).clickable(enabled = !busy, onClick = onTake).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text(if (busy) "Mengambil…" else "Ambil $gift koin", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                } else Text("Rayakan hari spesial karakter favoritmu", color = Color(0xFFF3D3E0), fontSize = 13.sp, lineHeight = 18.sp)
             }
-            cards()
+            // berdiri di belakang deretan kartu, setinggi apa pun tulisannya
+            Box(Modifier.matchParentSize().padding(end = 14.dp, bottom = OVERLAP - 4.dp), Alignment.BottomEnd) { Box(Modifier.wrapContentSize(Alignment.BottomEnd, unbounded = true).size(128.dp)) { mascot() } }
         }
-        // silang kecil di pojok; tempat ketuknya tetap 40 dp
-        Canvas(Modifier.align(Alignment.TopEnd).padding(top = 26.dp).size(40.dp).clip(CircleShape).clickable(onClickLabel = "Tutup", onClick = onClose).padding(14.dp)) {
-            val w = 1.8.dp.toPx()
-            drawLine(Soft, Offset.Zero, Offset(size.width, size.height), w); drawLine(Soft, Offset(size.width, 0f), Offset(0f, size.height), w)
-        }
+        cards()
     }
 }
 
@@ -160,12 +157,12 @@ internal fun BirthdayShelf(title: String, date: String, gift: Int, busy: Boolean
 @Composable
 internal fun BirthdayCard(name: String, show: String, watched: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier, photo: @Composable () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
-    Column(modifier.clip(shape).clickable(onClick = onOpen)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(shape).background(Color(0xFF2A3344))) {
+    Column(modifier.clip(shape).background(Color(0xFF141B27)).border(1.dp, Color(0xFF2B3649), shape).clickable(onClick = onOpen)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(4f / 5f).background(Color(0xFF2A3344))) {
             photo()
             if (watched) Text("Kamu tonton", color = Ink, fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(7.dp).clip(CircleShape).background(Gold).padding(horizontal = 8.dp, vertical = 3.dp))
         }
-        Column(Modifier.padding(start = 3.dp, end = 3.dp, top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.padding(horizontal = 11.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
             Text(name, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(show, color = Soft, fontSize = 11.5.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

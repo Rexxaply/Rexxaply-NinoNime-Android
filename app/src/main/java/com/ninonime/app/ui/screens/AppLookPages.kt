@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,15 +26,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.selected
@@ -42,12 +46,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.BuildConfig
 import com.ninonime.app.R
 import com.ninonime.app.data.AppIcon
 import com.ninonime.app.data.AppIcons
+import com.ninonime.app.data.AppMood
 import com.ninonime.app.data.Chime
 import com.ninonime.app.data.ChimeEvent
 import com.ninonime.app.data.Chimes
+import com.ninonime.app.data.IconMood
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
 
@@ -64,8 +71,12 @@ private fun IconArt(i: AppIcon, modifier: Modifier) = Box(modifier) {
 internal fun IconPage() = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val cols = (maxWidth / 104.dp).toInt().coerceIn(3, 7)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Ikonnya berganti begitu kamu keluar dari NinoNime. Di sebagian HP, ikonnya perlu ditaruh ulang di layar utama.", style = MaterialTheme.typography.bodySmall)
-        for (g in listOf("Maskot", "Kostum", "Logo")) {
+        MoodSwitches()
+        Text(
+            if (AppMood.auto) "Pilih ikon untuk hari biasa. Ikonnya berganti begitu kamu keluar dari NinoNime." else "Ikonnya berganti begitu kamu keluar dari NinoNime.",
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
+        )
+        for (g in listOf("Maskot", "Kostum", "Hari besar", "Logo")) {
             Text(g, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             for (row in AppIcon.entries.filter { it.group == g }.chunked(cols)) Row(Modifier.fillMaxWidth()) {
                 for (i in row) IconCell(i, AppIcons.now == i, Modifier.weight(1f))
@@ -74,6 +85,33 @@ internal fun IconPage() = BoxWithConstraints(Modifier.fillMaxWidth()) {
         }
     }
 }
+
+/** Ikon yang berubah sendiri dan sapaan saat lama tidak dibuka. */
+@Composable
+private fun MoodSwitches() {
+    val ctx = LocalContext.current.applicationContext
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
+        MoodRow("Ikon berubah sendiri", "Ngantuk di malam hari, berganti di hari besar, dan ngambek kalau kamu lama tidak mampir", AppMood.auto) { AppMood.chooseAuto(it) }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        MoodRow("Nino boleh memanggil", "Notifikasi kalau kamu lama tidak membuka NinoNime", AppMood.calls) { AppMood.chooseCalls(it) }
+        if (BuildConfig.DEV) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+            // hanya di NinoNime Dev: melihat sapaannya tanpa menunggu berhari-hari
+            var n by remember { mutableIntStateOf(0) }
+            Text("Coba sapaan ke-${n + 1}", color = Nn.Gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clickable { AppMood.call(ctx, n); n = (n + 1) % IconMood.CALLS.size }.padding(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun MoodRow(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(sub, style = MaterialTheme.typography.bodySmall)
+        }
+        NnToggle(on, onChange)
+    }
 
 @Composable
 private fun IconCell(i: AppIcon, on: Boolean, modifier: Modifier) {

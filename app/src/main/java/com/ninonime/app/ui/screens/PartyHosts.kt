@@ -28,7 +28,6 @@ import com.ninonime.app.data.ChimeEvent
 import com.ninonime.app.data.Chimes
 import com.ninonime.app.data.FinishParty
 import com.ninonime.app.data.Mascot
-import com.ninonime.app.data.PeopleLogic
 import com.ninonime.app.data.TitleShare
 import com.ninonime.app.ui.common.BirthdayCard
 import com.ninonime.app.ui.common.BirthdayShelf
@@ -39,6 +38,7 @@ import com.ninonime.app.ui.common.LocalOpenTab
 import com.ninonime.app.ui.common.MascotArt
 import com.ninonime.app.ui.common.MascotLive
 import com.ninonime.app.ui.common.NnToast
+import com.ninonime.app.ui.common.edgeToEdge
 import com.ninonime.app.ui.common.reduceMotion
 import com.ninonime.app.ui.player.PlayerHost
 import kotlinx.coroutines.launch
@@ -73,13 +73,13 @@ internal fun BirthdaySection() {
     val go = LocalOpenTab.current; val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     BirthdayShelf(
-        if (Birthday.today()) "Ulang tahun hari ini" else "Ulang tahun karakter", Birthday.date?.let { (m, d) -> PeopleLogic.date(0, m, d) }.orEmpty(), Birthday.gift, busy,
-        onTake = { scope.launch { busy = true; try { NnToast.show(Birthday.take()) } finally { busy = false } } }, onClose = { Birthday.hide() },
-        modifier = Modifier.padding(top = 10.dp), mascot = { MascotArt(Mascot.BIRTHDAY, Modifier.fillMaxSize()) },
+        if (Birthday.today()) "Ulang tahun hari ini" else "Ulang tahun karakter", Birthday.dayLine(), Birthday.gift, busy,
+        onTake = { scope.launch { busy = true; try { NnToast.show(Birthday.take()) } finally { busy = false } } },
+        modifier = Modifier.padding(top = 16.dp), mascot = { MascotArt(Mascot.BIRTHDAY, Modifier.fillMaxSize()) },
     ) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        LazyRow(Modifier.edgeToEdge(20.dp), contentPadding = PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(line, key = { it.char.id }) { p ->
-                BirthdayCard(p.char.name, p.show, p.watched != null, { go("person/c/${p.char.id}") }, Modifier.width(112.dp)) { CoverImage(p.char.image, p.char.name, Modifier.fillMaxSize()) }
+                BirthdayCard(p.char.name, p.show, p.watched != null, { go("person/c/${p.char.id}") }, Modifier.width(118.dp)) { CoverImage(p.char.image, p.char.name, Modifier.fillMaxSize()) }
             }
         }
     }

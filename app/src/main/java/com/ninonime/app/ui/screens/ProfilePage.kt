@@ -122,7 +122,7 @@ internal fun StatCell(icon: String, tint: Color, value: String, label: String, m
 
 /** Saklar dengan animasi pegas: bulatan meluncur, warna lintasan memudar, bulatan sedikit melebar saat ditekan. */
 @Composable
-private fun NnToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun NnToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val x by androidx.compose.animation.core.animateDpAsState(

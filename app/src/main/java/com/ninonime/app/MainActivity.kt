@@ -143,7 +143,7 @@ class NinoActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart(); com.ninonime.app.data.Updater.onForeground(); com.ninonime.app.data.WatchSync.onForeground()
         com.ninonime.app.data.SettingsSync.onForeground(); com.ninonime.app.data.komik.KomikLibrary.expire()
-        com.ninonime.app.data.NinokuuPopup.check(this)
+        com.ninonime.app.data.NinokuuPopup.check(this); com.ninonime.app.data.AppMood.entered(applicationContext)
     }
     /** Android 13+: izin notifikasi diminta sekali bila push aktif & sudah masuk akun. Dipanggil setelah splash selesai (bukan saat splash). */
     private fun askPush() {
@@ -160,7 +160,7 @@ class NinoActivity : ComponentActivity() {
         com.ninonime.app.ui.common.OrientationPolicy.apply(this)
         Supa.init(applicationContext)
         com.ninonime.app.data.ErrorLog.install(applicationContext)
-        com.ninonime.app.data.AppIcons.load(); com.ninonime.app.ui.common.ChimePlayer.install(applicationContext)
+        com.ninonime.app.data.AppIcons.load(); com.ninonime.app.data.AppMood.load(); com.ninonime.app.ui.common.ChimePlayer.install(applicationContext)
         // Gambar disimpan permanen di HP (abaikan header cache server): avatar/stiker/sampul tidak diunduh ulang → hemat egress server
         coil.Coil.setImageLoader(
             coil.ImageLoader.Builder(applicationContext)
@@ -216,7 +216,7 @@ class NinoActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) com.ninonime.app.ui.player.PlayerHost.onBackground()
     }
     // onStop saat PiP aktif = jendela PiP ditutup (X) atau layar mati; masuk PiP / kembali dari PiP tidak pernah menghentikan aktivitas
-    override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground(); com.ninonime.app.data.WatchSync.flushNow(); com.ninonime.app.data.komik.KomikReader.flush(); com.ninonime.app.data.SettingsSync.flushNow(); com.ninonime.app.data.AppIcons.apply(applicationContext) }
+    override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground(); com.ninonime.app.data.WatchSync.flushNow(); com.ninonime.app.data.komik.KomikReader.flush(); com.ninonime.app.data.SettingsSync.flushNow(); com.ninonime.app.data.AppMood.left(applicationContext) }
     override fun onDestroy() { super.onDestroy(); if (isFinishing) com.ninonime.app.ui.player.PlayerHost.release() }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
     // ketukan notifikasi: App membuka halaman anime, donghua, atau komiknya

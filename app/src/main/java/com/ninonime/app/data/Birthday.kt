@@ -26,17 +26,22 @@ object Birthday {
     private var day = 0L
     private var tried = 0L
 
-    private fun hideKey() = "ultah_tutup"
-
     /** [line] memang milik hari ini. */
     fun today(): Boolean = java.time.LocalDate.now().let { date == it.monthValue to it.dayOfMonth }
+
+    /** "Jumat, 1 Januari 2027" bila memang hari ini, selain itu tanggalnya saja. */
+    fun dayLine(): String {
+        val (m, d) = date ?: return ""
+        if (!today()) return PeopleLogic.date(0, m, d)
+        val now = java.time.LocalDate.now()
+        return listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")[now.dayOfWeek.value - 1] + ", " + PeopleLogic.date(now.year, m, d)
+    }
 
     suspend fun load() {
         val now = java.time.LocalDate.now().toEpochDay(); val rest = System.currentTimeMillis() - tried
         // lewat tengah malam jawabannya bisa masih milik kemarin; ditanya lagi sesekali sampai berganti
         if (Supa.session == null || rest < 10 * 60_000L || day == now && (line.isEmpty() || today() || rest < 30 * 60_000L)) return
         tried = System.currentTimeMillis()
-        if (Supa.prefs().getString(hideKey(), "") == "$now") { line = emptyList(); day = now; return }
         try {
             WatchHistory.ensure()
             val all = BirthdayLogic.parse(AnimeExtras.ask(BirthdayLogic.QUERY, JsonObject(emptyMap())))
@@ -60,7 +65,4 @@ object Birthday {
         runCatching { Wallet.refresh() }
         return "+$got koin dari ${host?.char?.name ?: "karakter favoritmu"}"
     }
-
-    /** Ditutup pengguna: tidak tampil lagi sampai besok. */
-    fun hide() { line = emptyList(); Supa.prefs().edit().putString(hideKey(), "${java.time.LocalDate.now().toEpochDay()}").apply() }
 }

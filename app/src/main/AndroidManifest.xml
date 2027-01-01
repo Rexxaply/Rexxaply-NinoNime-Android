@@ -49,6 +49,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- ikon yang berubah sendiri dan sapaan saat lama tidak dibuka (data/AppMood.kt) -->
+        <receiver android:name=".data.MoodReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
+
         <!-- notifikasi push dari server (FCM) -->
         <service android:name=".data.PushService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
@@ -203,6 +212,27 @@
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>
         <activity-alias android:name=".Ikon_summer" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_summer" android:roundIcon="@mipmap/ic_summer">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_ngambek" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_ngambek" android:roundIcon="@mipmap/ic_ngambek">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_cuek" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_cuek" android:roundIcon="@mipmap/ic_cuek">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_ramadan" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_ramadan" android:roundIcon="@mipmap/ic_ramadan">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_lebaran" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_lebaran" android:roundIcon="@mipmap/ic_lebaran">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_natal" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_natal" android:roundIcon="@mipmap/ic_natal">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_tahunbaru" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_tahunbaru" android:roundIcon="@mipmap/ic_tahunbaru">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_merdeka" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_merdeka" android:roundIcon="@mipmap/ic_merdeka">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>
         <provider

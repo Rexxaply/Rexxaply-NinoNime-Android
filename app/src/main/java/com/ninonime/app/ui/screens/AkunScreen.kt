@@ -105,7 +105,7 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         }
         Section("Tampilan")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
-            KpRow("image", Nn.Gold, "Ikon aplikasi", com.ninonime.app.data.AppIcons.now.label) { AkunStore.page = "icon" }
+            KpRow("image", Nn.Gold, "Ikon aplikasi", if (com.ninonime.app.data.AppMood.auto) "Berubah sendiri · sehari-hari ${com.ninonime.app.data.AppIcons.now.label}" else com.ninonime.app.data.AppIcons.now.label) { AkunStore.page = "icon" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("bell", Nn.Gold, "Suara", "Koin, naik level, anime tamat, dan chat") { AkunStore.page = "sound" }
         }
