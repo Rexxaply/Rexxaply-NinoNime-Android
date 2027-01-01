@@ -61,8 +61,8 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
                 when { data.hero == null -> HeroSkeleton(); data.hero.isNotEmpty() -> HeroBanner(data.hero, scrolled, onPlay, onOpen) { shown = it.cover } }
             }
             if (history.isNotEmpty()) item("lanjut") { ContinueRow(history, onPlay) }
-            if (Birthday.line.isNotEmpty()) item("ultah") { BirthdaySection(Birthday.line) }
             item("peringkat") { leaders() }
+            if (Birthday.line.isNotEmpty()) item("ultah") { BirthdaySection(Birthday.line) }
             item("terbaru") {
                 if (data.latest == null) RowSkeleton("New Update", m.updates, 1.06f) else if (data.latest.isNotEmpty()) LatestRow(data.latest, onOpen) { onAll("season") }
             }

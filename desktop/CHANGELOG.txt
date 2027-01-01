@@ -1,3 +1,4 @@
+Perbaikan: Ulang tahun karakter mengikuti tanggal di tempatmu, dan tampil sebagai bagian sendiri di bawah Top Leaderboard
 Baru: Top Leaderboard Minggu Ini menunjukkan siapa yang naik dan turun dibanding minggu lalu, dan seberapa dekat kamu menyalip orang di atasmu
 Baru: Perayaan kecil saat kamu menamatkan anime, donghua, atau drama
 Baru: Karakter yang berulang tahun hari ini muncul di Beranda. Klik untuk melihat biodatanya, siapa pengisi suaranya, dan muncul di anime apa saja. Karakter dan pengisi suara di halaman Info juga bisa diklik

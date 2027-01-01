@@ -20,10 +20,10 @@ data class LeaderEntry(
 
 data class LeaderBoard(val items: List<LeaderEntry>, val me: LeaderEntry?)
 
-/** Periode papan peringkat: kode server + label. */
+/** Periode papan peringkat: kode server, nama di saklar periodenya (sama di HP dan PC), dan keterangannya. */
 enum class LeaderPeriod(val code: String, val label: String, val tag: String) {
-    Day("day", "Hari Ini", "Hari ini"), Week("week", "Minggu Ini", "Minggu ini"), LastWeek("lastweek", "Minggu Lalu", "Minggu lalu"),
-    Month("month", "Bulan Ini", "Bulan ini"), All("all", "Semua Waktu", "Semua waktu"),
+    Day("day", "Today", "Hari ini"), Week("week", "7D", "Minggu ini"), LastWeek("lastweek", "Last Week", "Minggu lalu"),
+    Month("month", "30D", "Bulan ini"), All("all", "ALL", "Semua waktu"),
 }
 
 /** Top Leader (supabase/nn-leader.sql): urut EXP tertinggi, akun developer disaring di server. Cache 90 dtk per periode. */

@@ -133,7 +133,7 @@ private fun Heading() = Column(verticalArrangement = Arrangement.spacedBy(4.dp))
 @Composable
 private fun Periods(now: LeaderPeriod, room: Float, modifier: Modifier, onPick: (LeaderPeriod) -> Unit) {
     val each = ((room - 6f) / LeaderPeriod.entries.size).coerceAtMost(122f)
-    PeriodSwitch(LeaderPeriod.entries.map { if (each >= 96f) it.label else it.short }, now.ordinal, each.dp, modifier.background(Nn.S1, CircleShape), Nn.Gold) { onPick(LeaderPeriod.entries[it]) }
+    PeriodSwitch(LeaderPeriod.entries.map { it.label }, now.ordinal, each.dp, modifier.background(Nn.S1, CircleShape), Nn.Gold) { onPick(LeaderPeriod.entries[it]) }
 }
 
 /** Kepala daftar: isi daftarnya di kiri, periode EXP-nya di kanan. */
@@ -155,5 +155,3 @@ private fun Top(board: LeaderBoard?, worn: Map<String, Equipped>, waiting: Boole
         Modifier.padding(vertical = 90.dp), fontSize = 14.5.sp, color = TealText, textAlign = TextAlign.Center,
     ) else BoardSwap(board, waiting) { b -> BigThree(b?.items.orEmpty(), worn, first, moves = moves, onOpen = onOpen) }
 }
-
-private val LeaderPeriod.short get() = when (this) { LeaderPeriod.Day -> "Hari"; LeaderPeriod.Week -> "7D"; LeaderPeriod.LastWeek -> "Lalu"; LeaderPeriod.Month -> "30D"; LeaderPeriod.All -> "ALL" }

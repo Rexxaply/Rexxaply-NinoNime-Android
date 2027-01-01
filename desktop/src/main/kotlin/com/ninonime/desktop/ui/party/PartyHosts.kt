@@ -1,7 +1,6 @@
 package com.ninonime.desktop.ui.party
 
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,12 +23,10 @@ import com.ninonime.app.data.Finish
 import com.ninonime.app.data.FinishParty
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.Mascot
-import com.ninonime.app.data.PeopleLogic
 import com.ninonime.app.ui.common.BirthdayCard
 import com.ninonime.app.ui.common.BirthdayShelf
 import com.ninonime.app.ui.common.FinishView
 import com.ninonime.desktop.account.Looks
-import com.ninonime.desktop.layout.Fit
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Route
@@ -38,7 +35,6 @@ import com.ninonime.desktop.ui.common.DragRow
 import com.ninonime.desktop.ui.common.MascotArt
 import com.ninonime.desktop.ui.common.MascotLive
 import com.ninonime.desktop.ui.common.Toasts
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** Perayaan tamat di atas halaman yang sedang dibuka. */
@@ -68,14 +64,12 @@ internal fun ChimeWatch() {
 /** Karakter yang berulang tahun hari ini, di Beranda. */
 @Composable
 internal fun BirthdaySection(line: List<BirthdayPick>) {
-    val m = LocalMetrics.current; val nav = LocalNavigator.current
+    val m = LocalMetrics.current; val nav = LocalNavigator.current; val fit = m.posters
     val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
-    // barisnya berada di dalam kotak yang sudah menjorok, jadi lebar kartunya dihitung dari ruang yang tersisa
-    val fit = remember(m) { val room = m.content - 4 * m.pad; val n = ((room + m.gap) / (146f + m.gap)).roundToInt().coerceAtLeast(2); Fit(n, (room - m.gap * (n - 1)) / n) }
     BirthdayShelf(
-        if (Birthday.today()) "Ulang tahun hari ini" else "Ulang tahun karakter", Birthday.date?.let { (month, d) -> PeopleLogic.date(0, month, d) }.orEmpty(), Birthday.gift, busy,
-        onTake = { scope.launch { busy = true; try { Toasts.show(Birthday.take()) } finally { busy = false } } }, onClose = { Birthday.hide() },
-        modifier = Modifier.padding(horizontal = m.pad.dp), mascot = { MascotArt(Mascot.BIRTHDAY, Modifier.fillMaxSize()) },
+        Birthday.title, Birthday.dayLine, Birthday.gift, busy,
+        onTake = { scope.launch { busy = true; try { Toasts.show(Birthday.take()) } finally { busy = false } } },
+        side = m.pad.dp, mascot = { MascotArt(Mascot.BIRTHDAY, Modifier.fillMaxSize()) },
     ) {
         DragRow("ultah", line, fit, { it.char.id }) { p, _ ->
             BirthdayCard(p.char.name, p.show, p.watched != null, { nav.go(Route.Person(false, p.char.id)) }) { Cover(p.char.image, null, fit.width, Modifier.fillMaxSize()) }

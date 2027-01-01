@@ -87,7 +87,7 @@ class PartyTest {
             CompositionLocalProvider(LocalNavigator provides Navigator()) { Box(Modifier.fillMaxSize().background(Nn.Bg).padding(vertical = 14.dp)) { BirthdaySection(line) } }
         }.run(150).use { it.shoot() }
         Screen("ulang-tahun-hadiah", 380, 330) {
-            BirthdayShelf("Ulang tahun hari ini", "1 Januari", 20, false, {}, {}, Modifier.padding(14.dp), { MascotArt(Mascot.BIRTHDAY, Modifier.fillMaxSize()) }) {}
+            BirthdayShelf("Ulang tahun hari ini", "Jumat, 1 Januari 2027", 20, false, {}, Modifier.padding(14.dp), mascot = { MascotArt(Mascot.BIRTHDAY, Modifier.fillMaxSize()) }) {}
         }.run(20).use { it.shoot() }
     }
 
