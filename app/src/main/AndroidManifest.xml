@@ -59,7 +59,7 @@
 
         <!-- supportsPictureInPicture & configChanges disiapkan untuk pemutar (tahap pemutar ExoPlayer) -->
         <activity
-            android:name=".MainActivity"
+            android:name=".NinoActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="unspecified"
@@ -67,10 +67,6 @@
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- tautan bagikan profil: https://ninokuu.id/ninonime/u/<kode> (App Link) dan ninonime://u/<kode> (tombol di halaman web) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -125,6 +121,90 @@
                 <data android:scheme="${authScheme}" android:host="auth-callback" />
             </intent-filter>
         </activity>
+
+        <!-- Ikon di layar utama: satu alias per ikon dan hanya satu yang menyala (data/AppIcon.kt). Ikon aslinya memakai nama lama aktivitasnya supaya
+             ikon yang sudah ditaruh pengguna tidak hilang. Nama alias jangan diganti dan jangan dihapus tanpa menaikkan versi. -->
+        <activity-alias android:name=".MainActivity" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="true" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_emas" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_emas" android:roundIcon="@mipmap/ic_emas">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_neon" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_neon" android:roundIcon="@mipmap/ic_neon">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_sakura" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_sakura" android:roundIcon="@mipmap/ic_sakura">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_galaxy" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_galaxy" android:roundIcon="@mipmap/ic_galaxy">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_terang" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_terang" android:roundIcon="@mipmap/ic_terang">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_hitam" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_hitam" android:roundIcon="@mipmap/ic_hitam">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_demon" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_demon" android:roundIcon="@mipmap/ic_demon">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_nino" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_nino" android:roundIcon="@mipmap/ic_nino">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_ngantuk" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_ngantuk" android:roundIcon="@mipmap/ic_ngantuk">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_pesta" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_pesta" android:roundIcon="@mipmap/ic_pesta">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_detektif" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_detektif" android:roundIcon="@mipmap/ic_detektif">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_sayang" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_sayang" android:roundIcon="@mipmap/ic_sayang">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_ngamuk" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_ngamuk" android:roundIcon="@mipmap/ic_ngamuk">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_ultah" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_ultah" android:roundIcon="@mipmap/ic_ultah">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_gemas" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_gemas" android:roundIcon="@mipmap/ic_gemas">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_nangis" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_nangis" android:roundIcon="@mipmap/ic_nangis">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_ninja" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_ninja" android:roundIcon="@mipmap/ic_ninja">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_samurai" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_samurai" android:roundIcon="@mipmap/ic_samurai">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_witch" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_witch" android:roundIcon="@mipmap/ic_witch">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_astronaut" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_astronaut" android:roundIcon="@mipmap/ic_astronaut">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_cyber" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_cyber" android:roundIcon="@mipmap/ic_cyber">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_fox" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_fox" android:roundIcon="@mipmap/ic_fox">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_wizard" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_wizard" android:roundIcon="@mipmap/ic_wizard">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_knight" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_knight" android:roundIcon="@mipmap/ic_knight">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_winter" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_winter" android:roundIcon="@mipmap/ic_winter">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ikon_summer" android:targetActivity=".NinoActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_summer" android:roundIcon="@mipmap/ic_summer">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

@@ -28,4 +28,16 @@ class LeaderRulesTest {
         assertEquals("Akun developer tidak ikut peringkat", line(null, role = "developer"))
         assertEquals(50, LeaderRules.MAX)
     }
+
+    @Test fun naikTurunDibandingPapanLama() {
+        val past = mapOf("a" to 1, "b" to 5, "c" to 3)
+        assertEquals(mapOf("b" to 4, "a" to -1, "c" to 0, "d" to LeaderRules.NEW), LeaderRules.moves(mapOf("b" to 1, "a" to 2, "c" to 3, "d" to 4), past))
+        // belum ada papan lama: tanpa tanda, bukan semuanya "Baru"
+        assertEquals(emptyMap(), LeaderRules.moves(mapOf("a" to 1), emptyMap()))
+    }
+
+    @Test fun menyebutNamaYangDikejar() {
+        assertEquals("Kurang 50 EXP untuk menyalip Tegar", LeaderRules.mineLine(5, 100, 150, null, true, false, "user", "Tegar") { "$it" })
+        assertEquals(.5f, LeaderRules.chase(5, 100, 200)); assertEquals(null, LeaderRules.chase(1, 100, null)); assertEquals(1f, LeaderRules.chase(3, 200, 200))
+    }
 }

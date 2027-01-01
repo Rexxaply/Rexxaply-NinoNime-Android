@@ -232,8 +232,8 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
             com.ninonime.app.data.source.drama.DramaConfig.teaser && (category == ContentCategory.DRAMA || a?.category == ContentCategory.DRAMA) -> ComingSoonScreen(onBack)
             // sakelar 18+ mati: judul 18+ tidak boleh tampil sama sekali
             (category == ContentCategory.MATURE || cur?.category == ContentCategory.MATURE) && !com.ninonime.app.data.MatureMode.show ->
-                ErrorBox("Konten 18+ sedang dimatikan.\nNyalakan dulu di Akun.") { onBack() }
-            cur == null && err != null -> ErrorBox(err.orEmpty()) { kick++ }
+                ErrorBox("Konten 18+ sedang dimatikan.\nNyalakan dulu di Akun.", mascot = false) { onBack() }
+            cur == null && err != null -> ErrorBox(err.orEmpty(), mascot = category != ContentCategory.MATURE) { kick++ }
             cur == null -> HeroSkeleton(top)
             else -> {
                 val isDrama = cur.category == ContentCategory.DRAMA
@@ -567,7 +567,8 @@ internal fun HeroSkeleton(top: Dp) {
 }
 
 @Composable
-internal fun ErrorBox(msg: String, onRetry: () -> Unit) {
+internal fun ErrorBox(msg: String, mascot: Boolean = true, onRetry: () -> Unit) {
+    if (mascot) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { com.ninonime.app.ui.common.MascotNote("Belum bisa dimuat", msg, failed = true, action = "Coba lagi", onAction = onRetry) }; return }
     Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(msg, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
         Text(

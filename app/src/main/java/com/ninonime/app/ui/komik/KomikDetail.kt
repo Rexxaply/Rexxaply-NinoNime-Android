@@ -178,7 +178,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x800B1018), 0.55f to Color(0xD90B1018), 1f to Nn.Bg)))
         }
         when {
-            err != null -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp)) { KomikMessage(err!!, retry = { tick++ }) }
+            err != null -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp)) { KomikMessage(err!!, retry = { tick++ }, mascot = true) }
             x == null -> DetailSkeleton()
             else -> {
             val upd = chapters.firstOrNull()?.at?.let { KomikTime.ago(it, now) }.orEmpty()

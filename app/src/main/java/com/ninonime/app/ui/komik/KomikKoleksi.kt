@@ -62,7 +62,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -94,18 +93,8 @@ private fun fmtCh(s: String): String = s.toDoubleOrNull()?.let { if (it == Math.
 
 /** Pesan tengah layar: belum masuk / kosong / galat. */
 @Composable
-private fun Hint(icon: String, title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().padding(top = 56.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get(icon, 2f), null, tint = Nn.Mu, modifier = Modifier.size(26.dp))
-        }
-        Text(title, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
-        Text(body, color = Nn.Mu, fontSize = 12.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-        if (action != null) Box(
-            Modifier.padding(top = 18.dp).clip(CircleShape).background(Nn.Red).clickable(remember { MutableInteractionSource() }, null, onClick = onAction).padding(horizontal = 22.dp, vertical = 10.dp),
-        ) { Text(action, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-    }
-}
+private fun Hint(icon: String, title: String, body: String, action: String? = null, onAction: () -> Unit = {}) =
+    com.ninonime.app.ui.common.MascotNote(title, body, Modifier.padding(top = 44.dp), icon, failed = title.startsWith("Gagal"), action = action, onAction = onAction)
 
 @Composable
 private fun Loading() {
@@ -505,12 +494,7 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
 }
 
 @Composable
-private fun Empty() {
-    Column(Modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Tidak ada yang cocok", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text("Coba kata lain atau ganti filternya.", color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
-    }
-}
+private fun Empty() = com.ninonime.app.ui.common.MascotNote("Tidak ada yang cocok", "Coba kata lain atau ganti filternya.", Modifier.padding(top = 24.dp), size = 120.dp)
 
 /** Penanda pilih (centang merah) untuk mode pilih banyak. */
 @Composable

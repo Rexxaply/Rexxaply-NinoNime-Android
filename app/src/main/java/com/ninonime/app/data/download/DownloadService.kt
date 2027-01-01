@@ -10,7 +10,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.ninonime.app.MainActivity
+import com.ninonime.app.NinoActivity
 import com.ninonime.app.R
 import com.ninonime.app.data.komik.KomikDownloads
 import com.ninonime.app.data.komik.KomikPop
@@ -75,7 +75,7 @@ class DownloadService : Service() {
 
     private fun build(s: DlSnap?): Notification {
         val comic = s?.comic == true
-        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("push_kind", if (comic) OPEN_COMIC else OPEN_ANIME)
+        val intent = Intent(this, NinoActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("push_kind", if (comic) OPEN_COMIC else OPEN_ANIME)
         val open = PendingIntent.getActivity(this, if (comic) 1 else 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_ninonime).setOnlyAlertOnce(true).setOngoing(true).setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS).setShowWhen(false)

@@ -43,6 +43,7 @@ import java.util.Calendar
 
 /** Salam sesuai jam HP pengguna. */
 fun greeting(hour: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) = when (hour) {
+    in 0..3 -> "Belum tidur juga"
     in 4..10 -> "Selamat Pagi"
     in 11..14 -> "Selamat Siang"
     in 15..17 -> "Selamat Sore"

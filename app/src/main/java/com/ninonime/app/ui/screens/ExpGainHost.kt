@@ -77,6 +77,7 @@ fun ExpGainHost(barHidden: Boolean) {
             gain = if (shown != null) Gain(shown.id, shown.from, cur.first, shown.ver + 1) else Gain(++n, old, cur.first)
             val role = cur.second
             val a = Level.of(old, role); val b = Level.of(cur.first, role)
+            if (b.lv > a.lv) com.ninonime.app.data.Chimes.ring(com.ninonime.app.data.ChimeEvent.LEVEL)
             if (b.lv > a.lv) NnToast.show("Selamat! Kamu naik ke Level ${b.lv}" + if (b.rank != a.rank) " · rank ${b.rank}" else "")
         }
     }

@@ -564,11 +564,7 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
             }
         }
         if (jobs.isEmpty() && batchJobs.isEmpty() && groups.isEmpty()) item(key = "empty") {
-            Column(Modifier.fillMaxWidth().padding(top = 28.dp, start = 12.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(PIcons.get("download", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
-                Text("Belum ada unduhan.", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("Ketuk ikon unduh di daftar episode untuk menontonnya tanpa internet.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
+            com.ninonime.app.ui.common.MascotNote("Belum ada unduhan", "Ketuk ikon unduh di daftar episode, lalu tonton kapan saja.", Modifier.padding(top = 20.dp), "download")
         }
         if (jobs.isNotEmpty()) {
             item(key = "qh") {

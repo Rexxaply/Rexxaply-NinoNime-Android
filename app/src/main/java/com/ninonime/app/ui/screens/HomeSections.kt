@@ -209,6 +209,7 @@ fun LazyListScope.homeSections(onFold: suspend () -> Unit = {}) {
     item(key = "last", contentType = "last") {
         if (com.ninonime.app.data.WatchHistory.shown.isNotEmpty()) Column { LastWatchedSection(); SectionDivider() }
     }
+    item(key = "ultah", contentType = "ultah") { BirthdaySection() }
     item(key = "leader", contentType = "leader") { Column { com.ninonime.app.ui.screens.leader.TopLeaderSection(); SectionDivider() } }
     item(key = "hot", contentType = "hot") { Column { HotSection(); SectionDivider() } }
     item(key = "season", contentType = "season") { Column { SeasonSection(onFold); SectionDivider() } }

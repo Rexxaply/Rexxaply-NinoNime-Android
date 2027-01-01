@@ -317,7 +317,9 @@ fun KomikLoading(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun KomikMessage(text: String, retry: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+fun KomikMessage(text: String, retry: (() -> Unit)? = null, modifier: Modifier = Modifier, mascot: Boolean = false) {
+    // tidak untuk halaman 18+ ([mascot] tetap false di sana)
+    if (mascot) { com.ninonime.app.ui.common.MascotNote(if (retry != null) "Belum bisa dimuat" else text, if (retry != null) text else "", modifier.padding(vertical = 24.dp), if (retry != null) "refresh" else "search", size = 124.dp, action = if (retry != null) "Coba lagi" else null) { retry?.invoke() }; return }
     Column(modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text, color = Nn.Mu, fontSize = 13.sp)
         if (retry != null) {

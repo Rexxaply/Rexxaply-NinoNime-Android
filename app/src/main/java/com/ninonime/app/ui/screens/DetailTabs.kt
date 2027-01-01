@@ -310,12 +310,12 @@ private fun LangMenu(x: DetailExtras) {
     }
 }
 
-/** Kartu terbelah: kiri karakter (foto di tepi kiri), garis tengah 1dp, kanan pengisi suara (foto di tepi kanan). */
+/** Kartu terbelah: kiri karakter (foto di tepi kiri), garis tengah 1dp, kanan pengisi suara (foto di tepi kanan). Masing-masing membuka halamannya. */
 @Composable
 private fun CharacterCard(c: CastCharacter, lang: String, modifier: Modifier = Modifier) {
-    val va = AnimeExtrasLogic.voiceFor(c, lang)
+    val va = AnimeExtrasLogic.voiceFor(c, lang); val go = com.ninonime.app.ui.common.LocalOpenTab.current
     Row(modifier.card().height(84.dp)) {
-        Row(Modifier.weight(1f).fillMaxHeight()) {
+        Row(Modifier.weight(1f).fillMaxHeight().clickable { go("person/c/${c.id}") }) {
             Portrait(c.image, Modifier.width(60.dp).fillMaxHeight())
             Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
                 Text(c.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -326,7 +326,7 @@ private fun CharacterCard(c: CastCharacter, lang: String, modifier: Modifier = M
             }
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(Nn.Line))
-        Row(Modifier.weight(1f).fillMaxHeight()) {
+        Row(Modifier.weight(1f).fillMaxHeight().clickable(enabled = va != null) { if (va != null) go("person/v/${va.person.id}") }) {
             Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.End) {
                 if (va != null) {
                     Text(va.person.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)

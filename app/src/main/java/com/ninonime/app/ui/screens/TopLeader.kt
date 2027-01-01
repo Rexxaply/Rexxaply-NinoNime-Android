@@ -103,12 +103,12 @@ internal fun CrownIcon(width: Dp, modifier: Modifier = Modifier) {
  * Baris anggota gaya Discord: nameplate membentang selebar baris (sudut membulat) dengan ilustrasi di kanan, isi baris di kiri.
  * Susunan: [nomor] [avatar] nama dengan label rank di bawahnya, lalu EXP dan level di kanan. Dipakai papan peringkat dan pratinjau Dekorasi supaya identik.
  * [rank] null = tanpa kolom nomor (pratinjau). [exp] null = tanpa EXP, hanya level. [mine] = baris milik sendiri (garis emas + tanda "Kamu");
- * [tile] = nomornya di kotak emas (baris yang menempel di bawah), jadi tanda "Kamu" tidak perlu lagi.
+ * [move] = naik turunnya peringkat (`Moved`), null = tidak dibandingkan. [tile] = nomornya di kotak emas (baris yang menempel di bawah), jadi tanda "Kamu" tidak perlu lagi.
  */
 @Composable
 internal fun MemberRow(
     rank: String?, name: String, verified: Boolean, lvi: com.ninonime.app.data.LevelInfo, exp: Long?,
-    plate: com.ninonime.app.data.CosmeticItem?, modifier: Modifier = Modifier, mine: Boolean = false, tile: Boolean = false, look: com.ninonime.app.data.NameLook? = null, avatar: @Composable () -> Unit,
+    plate: com.ninonime.app.data.CosmeticItem?, modifier: Modifier = Modifier, mine: Boolean = false, tile: Boolean = false, look: com.ninonime.app.data.NameLook? = null, move: Int? = null, avatar: @Composable () -> Unit,
 ) {
     val reserve = plate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
     val shape = RoundedCornerShape(18.dp)
@@ -124,9 +124,9 @@ internal fun MemberRow(
             Modifier.fillMaxWidth().height(ROW_H).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (rank != null && tile) Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Nn.Gold), Alignment.Center) {
+            if (rank != null && tile) MaybeMoved(move) { Box(Modifier.size(42.dp, if (move == null) 42.dp else 34.dp).clip(RoundedCornerShape(12.dp)).background(Nn.Gold), Alignment.Center) {
                 Text(rank, color = Color(0xFF1A1200), fontSize = (com.ninonime.app.data.LeaderRules.rankSize(rank.drop(1)) + 1f).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-            } else if (rank != null) Text(rank, color = Nn.Soft, fontSize = com.ninonime.app.data.LeaderRules.rankSize(rank).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1, softWrap = false)
+            } } else if (rank != null) MaybeMoved(move) { Text(rank, color = Nn.Soft, fontSize = com.ninonime.app.data.LeaderRules.rankSize(rank).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1, softWrap = false, lineHeight = 20.sp) }
             // slot avatar berukuran tetap: bingkai berbeda-beda ukuran layoutnya (sayap/api), tanpa ini nama bergeser antar baris
             Box(Modifier.size(if (tile) 50.dp else 58.dp, 58.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) { avatar() }
@@ -154,5 +154,8 @@ internal fun MemberRow(
         }
     }
 }
+
+@Composable
+private fun MaybeMoved(move: Int?, number: @Composable () -> Unit) = if (move == null) number() else com.ninonime.app.ui.screens.leader.Moved(move, 11f, content = number)
 
 private val ROW_H = 66.dp

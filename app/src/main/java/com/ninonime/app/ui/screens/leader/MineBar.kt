@@ -43,14 +43,15 @@ import com.ninonime.app.ui.theme.Nn
  * [max] = lebar terbesar barisnya, sama dengan daftar di atasnya.
  */
 @Composable
-internal fun MineBar(board: LeaderBoard?, worn: Equipped?, hold: Boolean, max: Dp, onOpen: (String) -> Unit, modifier: Modifier = Modifier, inner: PaddingValues = PaddingValues()) {
+internal fun MineBar(board: LeaderBoard?, worn: Equipped?, hold: Boolean, max: Dp, onOpen: (String) -> Unit, modifier: Modifier = Modifier, inner: PaddingValues = PaddingValues(), move: Int? = null) {
     val uid = Supa.session?.userId ?: return
     val p = Account.profile; val me = board?.me
     if (p == null && me == null) return
     val total = me?.total ?: p?.exp ?: 0L; val role = me?.role ?: p?.role.orEmpty()
     val lvi = remember(total, role) { Level.of(total, role) }
     val items = board?.items.orEmpty()
-    val line = LeaderRules.mineLine(me?.rank, me?.exp ?: 0L, me?.let { m -> items.firstOrNull { it.rank == m.rank - 1 }?.exp }, items.lastOrNull()?.exp, board != null, Leader.failed, role, ::fmtExp)
+    val above = me?.let { m -> items.firstOrNull { it.rank == m.rank - 1 } }
+    val line = LeaderRules.mineLine(me?.rank, me?.exp ?: 0L, above?.exp, items.lastOrNull()?.exp, board != null, Leader.failed, role, above?.name, ::fmtExp)
     val name = me?.name ?: p?.name?.ifBlank { null } ?: Account.displayName
     Box(
         modifier.fillMaxWidth().drawBehind {
@@ -63,7 +64,8 @@ internal fun MineBar(board: LeaderBoard?, worn: Equipped?, hold: Boolean, max: D
     ) {
         Column(Modifier.widthIn(max = max).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(line, color = Nn.Soft, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-            MemberRow(me?.let { "#${it.rank}" }, name, me?.verified ?: p?.verified ?: false, lvi, me?.exp, worn?.nameplate, Modifier.tap { onOpen(uid) }, mine = true, tile = true, look = NameLooks.mine) {
+            LeaderRules.chase(me?.rank, me?.exp ?: 0L, above?.exp)?.let { ChaseBar(it, Modifier.padding(horizontal = 4.dp)) }
+            MemberRow(me?.let { "#${it.rank}" }, name, me?.verified ?: p?.verified ?: false, lvi, me?.exp, worn?.nameplate, Modifier.tap { onOpen(uid) }, mine = true, tile = true, look = NameLooks.mine, move = move) {
                 CosmeticAvatar(name, me?.avatar ?: p?.avatar.orEmpty(), me?.frame ?: Wallet.frame, total, role, worn?.frame, 42.dp, animated = true, hold = hold)
             }
         }

@@ -115,7 +115,7 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         val x = d
         when {
-            err != null -> KomikMessage(err.orEmpty(), retry = { tick++ })
+            err != null -> KomikMessage(err.orEmpty(), retry = { tick++ }, mascot = true)
             x == null -> KomikLoading()
             else -> {
                 val cols = if (com.ninonime.app.ui.screens.isWideWindow()) WIDE_CHAPTERS else 1

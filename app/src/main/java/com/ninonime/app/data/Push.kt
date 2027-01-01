@@ -17,7 +17,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.ninonime.app.BuildConfig
-import com.ninonime.app.MainActivity
+import com.ninonime.app.NinoActivity
 import com.ninonime.app.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,7 +132,7 @@ object Push {
     internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String, notifyId: Int? = null, cover: String = "", comic: ComicAsk? = null) {
         if (!canPost(ctx)) return
         channel(ctx)
-        val open = Intent(ctx, MainActivity::class.java).apply {
+        val open = Intent(ctx, NinoActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("push_anime", animeId); putExtra("push_title", comic?.title ?: title); putExtra("push_kind", kind)
             if (comic != null) { putExtra("push_source", comic.src); putExtra("push_comic", comic.id); putExtra("push_link", comic.link); putExtra("push_body", comic.body) }

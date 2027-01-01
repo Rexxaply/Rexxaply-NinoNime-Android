@@ -25,7 +25,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.ninonime.app.MainActivity
+import com.ninonime.app.NinoActivity
 import com.ninonime.app.R
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
@@ -248,7 +248,7 @@ class CastService : Service() {
         internal fun popupCancel(ctx: Context) { runCatching { ctx.getSystemService(NotificationManager::class.java).cancel(ID_POPUP) } }
 
         private fun openApp(ctx: Context): PendingIntent =
-            PendingIntent.getActivity(ctx, ID, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            PendingIntent.getActivity(ctx, ID, Intent(ctx, NinoActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         private fun intent(ctx: Context, action: String): PendingIntent =
             PendingIntent.getBroadcast(ctx, 0, Intent(ctx, CastReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

@@ -1293,6 +1293,8 @@ object PlayerHost {
     fun close(stopPc: Boolean = CastHost.mine) {
         holdSpeedEnd(); scrubAbort()
         saveProgress()
+        // ditutup saat lagu penutup episode terakhir: dianggap tamat juga
+        val done = anime?.takeIf { !isLocal && !isEmbed && !casting && !hasNext && durMs > 0 && posMs >= durMs * com.ninonime.app.data.FinishRules.ENDING }?.let { Triple(it, episode, codes) }
         if (casting) castOff(stopPc)
         clearSleep(); sleepHold = false
         cancelLoad(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
@@ -1306,6 +1308,7 @@ object PlayerHost {
         mode = Mode.HIDDEN; docked = 0; fullscreen = false; locked = false; anime = null; streams = emptyList(); current = -1; playing = false; error = null; statusText = null
         resetSkip()
         Pip.update()
+        done?.let { (a, ep, l) -> com.ninonime.app.data.FinishParty.check(a, ep, l) }
     }
     fun minimize() { if (mode == Mode.FULL) { fullscreen = false; docked = 0; mode = Mode.MINI } }
     fun expand() { if (mode == Mode.MINI) { docked = 0; mode = Mode.FULL } }
@@ -1679,6 +1682,7 @@ object PlayerHost {
     private fun onEnded() {
         saveProgress(finished = true)
         playing = false
+        if (!isLocal && !hasNext) anime?.let { com.ninonime.app.data.FinishParty.check(it, episode, codes) }
         // lanjut otomatis setelah jeda singkat (masih bisa dibatalkan dengan memutar ulang / menutup)
         if (sleepAtEnd) {
             sleepAtEnd = false; sleepHold = true

@@ -244,6 +244,6 @@ class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val app = ctx.applicationContext
         Supa.init(app)
-        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) AppUpdate.replaced(app) else { AppUpdate.attach(app); AppUpdate.result(app, i) }
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) { AppUpdate.replaced(app); AppIcons.load(); AppIcons.apply(app) } else { AppUpdate.attach(app); AppUpdate.result(app, i) }
     }
 }

@@ -96,7 +96,7 @@ fun KomikGrid(
         // muatan pertama: kerangka berkilau (Ninokuu .sk); muatan lanjutan: pemutar kecil di bawah
         if (state.loading && state.items.isEmpty()) items(if (list) 6 else cols * 3, key = { "sk$it" }) { if (list) SkeletonRow(shimmerBrush()) else SkeletonCard(shimmerBrush()) }
         else if (state.loading) item(span = { GridItemSpan(maxLineSpan) }, key = "load") { KomikLoading() }
-        state.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }, key = "err") { KomikMessage(e, retry = onLoad) } }
-        if (!state.loading && state.error == null && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { KomikMessage(empty) }
+        state.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }, key = "err") { KomikMessage(e, retry = onLoad, mascot = true) } }
+        if (!state.loading && state.error == null && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { KomikMessage(empty, mascot = true) }
     }
 }

@@ -385,13 +385,18 @@ private fun BannerDots(n: Int, pager: PagerState, fill: (Int) -> Float, modifier
         }
     }
 
-/** Salam satu baris di bawah logo Beranda: "Selamat Siang, Nama". */
+/** Salam satu baris di bawah logo Beranda, "Selamat Siang, Nama", dengan maskot yang posenya mengikuti jam. */
 @Composable
-fun GreetingLine(greeting: String, name: String) = Text(
-    buildAnnotatedString { append(greeting); if (name.isNotEmpty()) { append(", "); withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.Bold)) { append(name) } } },
+fun GreetingLine(greeting: String, name: String) = Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val pose = com.ninonime.app.data.MascotPick.greet(hour)
+    androidx.compose.runtime.key(pose) { MascotLive(pose, 42.dp, Modifier.padding(end = 8.dp)) }
+    Text(
+    buildAnnotatedString { append(greeting); if (name.isNotEmpty()) { append(", "); withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.Bold)) { append(name) } }; if (greeting.startsWith("Belum")) append("?") },
     color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-    style = TextStyle(shadow = Shadow(Color(0xCC000000), blurRadius = 8f)), modifier = Modifier.padding(top = 8.dp),
-)
+    style = TextStyle(shadow = Shadow(Color(0xCC000000), blurRadius = 8f)),
+    )
+}
 
 /** Latar bilah status: muncul setelah banner tergulir, supaya jam & baterai tetap terbaca. */
 @Composable

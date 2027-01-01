@@ -137,7 +137,8 @@ import com.ninonime.app.ui.theme.NinoNimeTheme
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.common.dismissKeyboardOnTap
 
-class MainActivity : ComponentActivity() {
+/** Aktivitas tunggal. Di manifest nama `.MainActivity` dipakai alias ikon aslinya (lihat `AppIcon`). */
+class NinoActivity : ComponentActivity() {
     private val askNotif = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     override fun onStart() {
         super.onStart(); com.ninonime.app.data.Updater.onForeground(); com.ninonime.app.data.WatchSync.onForeground()
@@ -159,6 +160,7 @@ class MainActivity : ComponentActivity() {
         com.ninonime.app.ui.common.OrientationPolicy.apply(this)
         Supa.init(applicationContext)
         com.ninonime.app.data.ErrorLog.install(applicationContext)
+        com.ninonime.app.data.AppIcons.load(); com.ninonime.app.ui.common.ChimePlayer.install(applicationContext)
         // Gambar disimpan permanen di HP (abaikan header cache server): avatar/stiker/sampul tidak diunduh ulang → hemat egress server
         coil.Coil.setImageLoader(
             coil.ImageLoader.Builder(applicationContext)
@@ -214,7 +216,7 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) com.ninonime.app.ui.player.PlayerHost.onBackground()
     }
     // onStop saat PiP aktif = jendela PiP ditutup (X) atau layar mati; masuk PiP / kembali dari PiP tidak pernah menghentikan aktivitas
-    override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground(); com.ninonime.app.data.WatchSync.flushNow(); com.ninonime.app.data.komik.KomikReader.flush(); com.ninonime.app.data.SettingsSync.flushNow() }
+    override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground(); com.ninonime.app.data.WatchSync.flushNow(); com.ninonime.app.data.komik.KomikReader.flush(); com.ninonime.app.data.SettingsSync.flushNow(); com.ninonime.app.data.AppIcons.apply(applicationContext) }
     override fun onDestroy() { super.onDestroy(); if (isFinishing) com.ninonime.app.ui.player.PlayerHost.release() }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
     // ketukan notifikasi: App membuka halaman anime, donghua, atau komiknya
@@ -512,8 +514,8 @@ fun App() {
                 if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("cat/$kind/$genre/${Uri.encode(name)}")
             },
             LocalOpenTab provides { r: String ->
-                // halaman dalam: chat publik, daftar Diskusi ("discuss"), utas diskusi ("thread/<id>")
-                if (r == "chat" || r == "discuss" || r == "mature" || r == "leader" || r == "profile-edit" || r.startsWith("profile/") || r.startsWith("thread/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
+                // halaman dalam: chat publik, daftar Diskusi ("discuss"), utas diskusi ("thread/<id>"), karakter dan pengisi suara ("person/c/<id>", "person/v/<id>")
+                if (r == "chat" || r == "discuss" || r == "mature" || r == "leader" || r == "profile-edit" || r.startsWith("profile/") || r.startsWith("thread/") || r.startsWith("person/") || r.startsWith("a-find/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
                 else Tab.entries.firstOrNull { it.route == r }?.let { goTab(nav, it) }
             },
         ) {
@@ -719,6 +721,12 @@ fun App() {
                 exitTransition = { stayUnder }, popEnterTransition = { EnterTransition.None },
             ) { com.ninonime.app.ui.screens.EditProfileScreen(onBack = { nav.popBackStack() }) }
             composable(
+                "person/{kind}/{id}", arguments = listOf(navArgument("kind") { type = NavType.StringType }, navArgument("id") { type = NavType.IntType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e -> com.ninonime.app.ui.screens.PersonScreen(e.arguments?.getString("kind") == "v", e.arguments?.getInt("id") ?: 0, onBack = { nav.popBackStack() }) }
+            composable(
                 "thread/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType }),
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
                 popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
@@ -782,6 +790,11 @@ fun App() {
         }
         // pemutar melayang di atas semua layar (halaman pemutar / mini / layar penuh / PiP)
         com.ninonime.app.ui.player.PlayerOverlay()
+        if (!intro) com.ninonime.app.ui.screens.FinishHost { a ->
+            com.ninonime.app.ui.player.PlayerHost.close(); AnimeCache.put(a)
+            nav.navigate("detail/${a.id}/tamat?cat=${a.category.name}&src=${Uri.encode(a.sourceId)}")
+        }
+        com.ninonime.app.ui.screens.ChatChime()
         if (!intro) com.ninonime.app.ui.common.PlayerUpdateBar()      // pembaruan baru selagi menonton: bilah 10 detik di atas video
         // pop-up unduhan anime & komik; di atas pemutar karena unduhan juga dimulai dari sana
         if (!intro) com.ninonime.app.ui.download.DownloadPopHost(route, barHidden = barHide >= 0.5f, railLeft = side == NavPos.LEFT, backdrop = backdrop, origin = contentPos) { t ->
@@ -879,7 +892,7 @@ private fun isComic(route: String?) = route?.startsWith("k-detail/") == true
 private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
 private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-find/") == true || route?.startsWith("k-genre/") == true || route?.startsWith("a-find/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
-    route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
+    route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true || route?.startsWith("person/") == true
 
 
 /** Layar tunggu saat server utama sedang tidak terjangkau tetapi kamu sudah masuk di sana. */

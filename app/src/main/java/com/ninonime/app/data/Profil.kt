@@ -30,7 +30,9 @@ object Wallet {
 
     suspend fun refresh() {
         val o = Supa.rpc("nn_wallet_get") as? JsonObject ?: return
-        coins = (o["coins"] as? JsonPrimitive)?.intOrNull ?: 0
+        val now = (o["coins"] as? JsonPrimitive)?.intOrNull ?: 0
+        if (loaded && now > coins) Chimes.ring(ChimeEvent.COIN)
+        coins = now
         frame = (o["frame"] as? JsonPrimitive)?.contentOrNull ?: "rank"
         dailyReady = (o["daily_ready"] as? JsonPrimitive)?.contentOrNull == "true"
         premiumUntil = (o["premium_until"] as? JsonPrimitive)?.contentOrNull?.take(10)?.split("-")?.takeIf { it.size == 3 }?.let { "${it[2]}/${it[1]}/${it[0]}" }.orEmpty()

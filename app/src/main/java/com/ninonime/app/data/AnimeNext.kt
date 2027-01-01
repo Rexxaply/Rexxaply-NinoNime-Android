@@ -57,15 +57,30 @@ class AnimeNext {
     suspend fun open(): Anime? {
         seen?.let { return it.anime }
         val g = goal ?: return null
-        AnimeShelf.place(g.id)?.let { return it }
-        if (AnimeShelf.absent(g.id)) return null
         busy = true
-        return try {
-            withTimeoutOrNull(25_000) { find(g) }?.also { AnimeShelf.keep(g.id, it) }
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { null } finally { busy = false }
+        return try { AnimePlace.of(g) } finally { busy = false }
     }
 
-    fun ask(): AnimeAsk = AnimeAsk(goal?.let { MangaMatch.words(it.titles).all }.orEmpty(), if (goal?.china == true) ContentCategory.DONGHUA else ContentCategory.ANIME)
+    fun ask(): AnimeAsk = goal?.let(AnimePlace::ask) ?: AnimeAsk(emptyList(), ContentCategory.ANIME)
+}
+
+/** Mencari satu anime AniList di sumber NinoNime. */
+object AnimePlace {
+    /** Kata kunci halaman pencarian bila [of] tidak menemukannya. */
+    fun ask(g: Adaptation): AnimeAsk = AnimeAsk(MangaMatch.words(g.titles).all, if (g.china) ContentCategory.DONGHUA else ContentCategory.ANIME)
+
+    /** Anime ini di riwayat tontonan, langsung dari sumber yang dipakai menontonnya. */
+    suspend fun seen(g: Adaptation): Anime? {
+        WatchHistory.ensure(); val past = WatchHistory.entries.filter { it.category == ContentCategory.ANIME || it.category == ContentCategory.DONGHUA }
+        return withContext(Dispatchers.Default) { AnimeNextLogic.watched(listOf(g), past) { it.title } }?.second?.anime
+    }
+
+    /** null = tidak ada di sumber mana pun, atau pencariannya melebihi 25 detik. */
+    suspend fun of(g: Adaptation): Anime? {
+        AnimeShelf.place(g.id)?.let { return it }
+        if (AnimeShelf.absent(g.id)) return null
+        return try { withTimeoutOrNull(25_000) { find(g) }?.also { AnimeShelf.keep(g.id, it) } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    }
 
     private suspend fun find(g: Adaptation): Anime? {
         val maybe = LinkedHashMap<Int, Anime>(); val w = MangaMatch.words(g.titles); var failed = false

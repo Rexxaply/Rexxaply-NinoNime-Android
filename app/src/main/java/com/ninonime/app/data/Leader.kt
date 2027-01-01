@@ -44,6 +44,14 @@ object Leader {
         exp = (o["exp"] as? JsonPrimitive)?.longOrNull ?: 0L, total = (o["total"] as? JsonPrimitive)?.longOrNull ?: 0L,
     )
 
+    private fun ranks(b: LeaderBoard?): Map<String, Int> = (b?.items.orEmpty() + listOfNotNull(b?.me)).filter { it.uid.isNotEmpty() && it.rank > 0 }.associate { it.uid to it.rank }
+
+    /** Naik turunnya peringkat di papan [p]. Yang bisa dibandingkan hanya minggu ini dengan minggu lalu; peringkat lama periode lain tidak disimpan. */
+    fun moves(p: LeaderPeriod): Map<String, Int> = if (p != LeaderPeriod.Week) emptyMap() else LeaderRules.moves(ranks(boards[p]), ranks(boards[LeaderPeriod.LastWeek]))
+
+    /** Papan [p] untuk halaman penuh, beserta pembandingnya. */
+    suspend fun loadPage(p: LeaderPeriod) { load(p); if (p == LeaderPeriod.Week) load(LeaderPeriod.LastWeek) }
+
     fun clear() { boards.clear(); at.clear(); lim.clear(); failed = false }
 
     /** Muat papan [p]; lewati bila masih segar kecuali [force]. Papan lama tetap tampil bila gagal (tanpa kedip). */

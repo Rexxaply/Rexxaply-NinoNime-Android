@@ -103,10 +103,13 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("clock", Nn.Gold, "Riwayat tonton", "${com.ninonime.app.data.WatchHistory.shown.size} anime · di HP ini") { FavStore.tab = 1; openTab("favorit") }
         }
-        if (com.ninonime.app.ui.nav.isTablet()) {
-            Section("Tampilan")
-            NavPosCard()
+        Section("Tampilan")
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
+            KpRow("image", Nn.Gold, "Ikon aplikasi", com.ninonime.app.data.AppIcons.now.label) { AkunStore.page = "icon" }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+            KpRow("bell", Nn.Gold, "Suara", "Koin, naik level, anime tamat, dan chat") { AkunStore.page = "sound" }
         }
+        if (com.ninonime.app.ui.nav.isTablet()) { Spacer(Modifier.height(10.dp)); NavPosCard() }
         DataSection()
         Section("Dukungan")
         TrakteerCard()

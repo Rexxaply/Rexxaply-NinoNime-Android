@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,8 +69,8 @@ private val LIST_MAX = 640.dp
 fun LeaderScreen(onBack: () -> Unit) {
     val open = LocalOpenTab.current
     var period by remember { mutableStateOf(Leader.openPeriod) }
-    LaunchedEffect(period) { Leader.load(period) }
-    val board = Leader.boards[period]
+    LaunchedEffect(period) { Leader.loadPage(period) }
+    val board = Leader.boards[period]; val moves = Leader.moves(period)
     val uid = Supa.session?.userId.orEmpty()
     val worn by rememberWorn(remember(board, uid) { (board?.items.orEmpty().map { it.uid } + uid).filter { it.isNotEmpty() }.distinct() })
     val profile: (String) -> Unit = { open("profile/$it") }
@@ -82,14 +81,14 @@ fun LeaderScreen(onBack: () -> Unit) {
         // cahayanya sampai tepi layar seperti di HP; lampu dan permatanya di kolom podium
         Row(Modifier.fillMaxSize().edgeToEdge(20.dp).background(STAGE_GLOW).padding(end = 20.dp)) {
             Column(Modifier.weight(1f).fillMaxHeight().lamp().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = end), verticalArrangement = Arrangement.Center) {
-                Top(board, worn, if (cfg.screenWidthDp >= 980) PodiumSize.Wide else PodiumSize.Phone, profile)
+                Top(board, worn, if (cfg.screenWidthDp >= 980) PodiumSize.Wide else PodiumSize.Phone, moves, profile)
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(top = 14.dp)) {
                 Periods(period, Modifier.fillMaxWidth()) { period = it }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rows(rest, period, worn, Dp.Infinity, profile)
+                    rows(rest, period, worn, moves, Dp.Infinity, profile)
                 }
-                MineBar(board, worn?.get(uid), worn == null, Dp.Infinity, profile)
+                MineBar(board, worn?.get(uid), worn == null, Dp.Infinity, profile, move = moves[uid])
             }
         }
     } else PageFrameFixed("Level & Rank", onBack, scroll = false, gap = 0.dp) {
@@ -104,27 +103,27 @@ fun LeaderScreen(onBack: () -> Unit) {
                     Column(Modifier.edgeToEdge(20.dp).background(STAGE_GLOW).lamp().padding(top = 14.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                         Periods(period, Modifier.zIndex(1f).fillMaxWidth(), 20.dp) { period = it }
                         Box(Modifier.widthIn(max = LIST_MAX).fillMaxWidth().padding(horizontal = 14.dp)) {
-                            Top(board, worn, if (cfg.screenWidthDp >= 600) PodiumSize.Wide else PodiumSize.Phone, profile)
+                            Top(board, worn, if (cfg.screenWidthDp >= 600) PodiumSize.Wide else PodiumSize.Phone, moves, profile)
                         }
                     }
                 }
-                rows(rest, period, worn, LIST_MAX, profile)
+                rows(rest, period, worn, moves, LIST_MAX, profile)
             }
-            MineBar(board, worn?.get(uid), worn == null, LIST_MAX, profile, Modifier.edgeToEdge(20.dp), PaddingValues(horizontal = 20.dp))
+            MineBar(board, worn?.get(uid), worn == null, LIST_MAX, profile, Modifier.edgeToEdge(20.dp), PaddingValues(horizontal = 20.dp), moves[uid])
         }
     }
 }
 
 /** Judul dan baris peringkat 4 ke bawah. */
-private fun LazyListScope.rows(rest: List<LeaderEntry>, period: LeaderPeriod, worn: Map<String, Equipped>?, max: Dp, onOpen: (String) -> Unit) {
-    if (rest.isNotEmpty()) item(key = "judul") { Box(Modifier.widthIn(max = max).fillMaxWidth()) { RestTitle(period) } }
-    items(rest, key = { it.uid }) { e -> Box(Modifier.widthIn(max = max)) { LeaderRow(e, worn?.get(e.uid), worn == null) { onOpen(e.uid) } } }
+private fun LazyListScope.rows(rest: List<LeaderEntry>, period: LeaderPeriod, worn: Map<String, Equipped>?, moves: Map<String, Int>, max: Dp, onOpen: (String) -> Unit) {
+    if (rest.isNotEmpty()) item(key = "judul") { Box(Modifier.widthIn(max = max).fillMaxWidth()) { RestTitle(period, moves.isNotEmpty()) } }
+    items(rest, key = { it.uid }) { e -> Box(Modifier.widthIn(max = max)) { LeaderRow(e, worn?.get(e.uid), worn == null, moves[e.uid]) { onOpen(e.uid) } } }
 }
 
 /** Podium, atau kerangka saat memuat, atau keterangan kosong. */
 @Composable
-private fun Top(board: LeaderBoard?, worn: Map<String, Equipped>?, size: PodiumSize, onOpen: (String) -> Unit) = when {
-    board != null && board.items.isNotEmpty() -> BigThree(board.items.take(3), worn, size, onOpen, Modifier.fillMaxWidth())
+private fun Top(board: LeaderBoard?, worn: Map<String, Equipped>?, size: PodiumSize, moves: Map<String, Int>, onOpen: (String) -> Unit) = when {
+    board != null && board.items.isNotEmpty() -> BigThree(board.items.take(3), worn, size, onOpen, Modifier.fillMaxWidth(), moves)
     board == null && !Leader.failed -> {
         val sh = leaderShimmer()
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,10 +131,8 @@ private fun Top(board: LeaderBoard?, worn: Map<String, Equipped>?, size: PodiumS
             repeat(3) { Box(Modifier.fillMaxWidth().height(66.dp).clip(RoundedCornerShape(18.dp)).background(sh)) }
         }
     }
-    else -> Text(
-        if (board == null) "Peringkat belum bisa dimuat. Keluar dari halaman ini, lalu buka lagi." else "Belum ada peringkat di periode ini.", color = Nn.Mu, fontSize = 13.sp,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), textAlign = TextAlign.Center,
-    )
+    board == null -> com.ninonime.app.ui.common.MascotNote("Peringkat belum bisa dimuat", "Keluar dari halaman ini, lalu buka lagi.", Modifier.padding(vertical = 24.dp), failed = true)
+    else -> com.ninonime.app.ui.common.MascotNote("Belum ada peringkat", "Jadi yang pertama di periode ini. EXP datang dari menonton dan membaca.", Modifier.padding(vertical = 24.dp), "trophy")
 }
 
 /** Pilihan periode. Yang aktif selalu digulir sampai terlihat. [edge] = jarak chip pertama dan terakhir dari tepi. */
@@ -157,15 +154,18 @@ private fun Periods(now: LeaderPeriod, modifier: Modifier, edge: Dp = 0.dp, onPi
 
 /** Kepala daftar: isi daftarnya di kiri, periode EXP-nya di kanan. */
 @Composable
-private fun RestTitle(period: LeaderPeriod) = Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-    Text("Peringkat 4 ke bawah", color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+private fun RestTitle(period: LeaderPeriod, compared: Boolean) = Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Column {
+        Text("Peringkat 4 ke bawah", color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        if (compared) Text("Naik turun dari minggu lalu", color = Nn.Mu, fontSize = 12.sp, lineHeight = 16.sp)
+    }
     Text("EXP ${period.tag.lowercase()}", color = Nn.Mu, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
-private fun LeaderRow(e: LeaderEntry, eq: Equipped?, hold: Boolean, onClick: () -> Unit) {
+private fun LeaderRow(e: LeaderEntry, eq: Equipped?, hold: Boolean, move: Int?, onClick: () -> Unit) {
     val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }
-    MemberRow("${e.rank}", e.name, e.verified, lvi, e.exp, eq?.nameplate, Modifier.tap(onClick), mine = isMe(e.uid), look = lookOf("user", e.uid, isMe(e.uid))) {
+    MemberRow("${e.rank}", e.name, e.verified, lvi, e.exp, eq?.nameplate, Modifier.tap(onClick), mine = isMe(e.uid), look = lookOf("user", e.uid, isMe(e.uid)), move = move) {
         CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 42.dp, animated = true, hold = hold)
     }
 }

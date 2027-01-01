@@ -118,6 +118,8 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
         "akun" -> PageFrame("Akun", back) { AkunInfoPage(onKeypass) }
         "pass" -> PageFrame("Ganti password", back) { PassPage(onDone = back) }
         "pc" -> PageFrame("Masuk di PC", back) { PcLoginPage(onDone = back) }
+        "icon" -> PageFrame("Ikon aplikasi", back) { IconPage() }
+        "sound" -> PageFrame("Suara", back) { SoundPage() }
         "store" -> PageFrame("Store", back) { StorePage() }
         "about" -> PageFrame("Tentang aplikasi", back) { AboutPage() }
         "privacy" -> PageFrame("Kebijakan privasi", back) { DocPage(PRIVACY_INTRO, PRIVACY) }

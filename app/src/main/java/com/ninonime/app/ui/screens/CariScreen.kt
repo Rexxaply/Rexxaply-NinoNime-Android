@@ -343,10 +343,7 @@ fun CariScreen() {
             }
         }
         when {
-            failed && l == null -> Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Pencarian belum bisa dimuat.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
-                NnButton("Coba lagi", { reload++ }, primary = false)
-            }
+            failed && l == null -> com.ninonime.app.ui.common.MascotNote("Pencarian belum bisa dimuat", "Cek internetmu, lalu coba lagi.", Modifier.padding(top = 24.dp), failed = true, action = "Coba lagi") { reload++ }
             l == null -> Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
             }
@@ -354,6 +351,7 @@ fun CariScreen() {
                 Text("Belum ketemu di halaman awal untuk genre ${com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)}.", color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center)
                 ListFoot(true, more, moreFailed) { loadMore() }
             }
+            applied.isNotEmpty() && l.isEmpty() -> com.ninonime.app.ui.common.MascotNote("Belum ketemu", "Coba judul lain, atau tulis sebagian katanya saja.", Modifier.padding(top = 30.dp), "search")
             l.isEmpty() -> Text(
                 if (applied.isEmpty()) if (genres.isEmpty()) "Belum ada ${cat.label()} untuk jenis ini." else "Belum ada ${cat.label()} dengan genre ${com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)}." else SEARCH_EMPTY,
                 color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),

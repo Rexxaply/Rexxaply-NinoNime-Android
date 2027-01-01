@@ -61,7 +61,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,7 +73,6 @@ import com.ninonime.app.data.Social
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
-import com.ninonime.app.ui.common.NnButton
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.theme.Nn
@@ -267,21 +265,14 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
     }
     if (all == null || shown.isEmpty()) Spacer(Modifier.height(topPad))      // keadaan tanpa daftar: turun di bawah tab + pencarian
     when {
-        all == null && Library.failed -> Column(Modifier.fillMaxWidth()) { head(); Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Koleksi belum bisa dimuat. Cek internetmu, lalu coba lagi.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
-            NnButton("Coba lagi", { reload++ }, primary = false)
-        } }
+        all == null && Library.failed -> Column(Modifier.fillMaxWidth()) { head(); com.ninonime.app.ui.common.MascotNote("Koleksi belum bisa dimuat", "Cek internetmu, lalu coba lagi.", Modifier.padding(top = 24.dp), failed = true, action = "Coba lagi") { reload++ } }
         all == null -> Column(Modifier.fillMaxWidth()) { head(); Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
         } }
-        shown.isEmpty() -> Column(Modifier.fillMaxWidth()) { head(); Column(Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(NnIcons.get("heart", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
-            Text(
-                if (all.isEmpty()) "Belum ada anime yang disimpan." else if (q.isNotBlank()) "Tidak ada yang cocok dengan \"${q.trim()}\"." else "Tidak ada anime ${FILTERS[f].lowercase()} di koleksimu.",
-                color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-            )
-            if (all.isEmpty()) Text("Ketuk Simpan di halaman Info anime, nanti muncul di sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
-        } }
+        shown.isEmpty() -> Column(Modifier.fillMaxWidth()) { head(); com.ninonime.app.ui.common.MascotNote(
+            if (all.isEmpty()) "Belum ada yang disimpan" else if (q.isNotBlank()) "Tidak ada yang cocok dengan \"${q.trim()}\"" else "Tidak ada anime ${FILTERS[f].lowercase()} di koleksimu",
+            if (all.isEmpty()) "Ketuk Simpan di halaman Info anime, nanti muncul di sini." else "", Modifier.padding(top = 36.dp), "heart",
+        ) }
         else -> LazyVerticalGrid(
             columns = GridCells.Fixed(gridCols()), state = state, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topPad, bottom = 130.dp),

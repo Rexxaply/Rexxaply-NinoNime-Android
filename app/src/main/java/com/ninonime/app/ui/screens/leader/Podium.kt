@@ -52,14 +52,14 @@ internal class PodiumSize(val first: Dp, val other: Dp, val label: Float, val ex
  * nama, level, label rank berlambang, lalu EXP. Nameplate sengaja tidak dipakai di sini (permintaan Reza), hanya di baris daftar. Juara 1 menonjol karena fotonya lebih besar dan disorot lampu ([lamp], dipasang halamannya).
  */
 @Composable
-internal fun BigThree(items: List<LeaderEntry>, worn: Map<String, Equipped>?, size: PodiumSize, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun BigThree(items: List<LeaderEntry>, worn: Map<String, Equipped>?, size: PodiumSize, onOpen: (String) -> Unit, modifier: Modifier = Modifier, moves: Map<String, Int> = emptyMap()) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(size.gap), verticalAlignment = Alignment.Bottom) {
-        for (rank in listOf(2, 1, 3)) Champion(items.getOrNull(rank - 1), rank, worn, size, onOpen, Modifier.weight(if (rank == 1) 1.14f else 1f).zIndex(if (rank == 1) -1f else 0f))          // hiasan juara 1 di belakang foto juara lain
+        for (rank in listOf(2, 1, 3)) Champion(items.getOrNull(rank - 1), rank, worn, size, items.getOrNull(rank - 1)?.let { moves[it.uid] }, onOpen, Modifier.weight(if (rank == 1) 1.14f else 1f).zIndex(if (rank == 1) -1f else 0f))          // hiasan juara 1 di belakang foto juara lain
     }
 }
 
 @Composable
-private fun Champion(e: LeaderEntry?, rank: Int, worn: Map<String, Equipped>?, size: PodiumSize, onOpen: (String) -> Unit, modifier: Modifier) {
+private fun Champion(e: LeaderEntry?, rank: Int, worn: Map<String, Equipped>?, size: PodiumSize, move: Int?, onOpen: (String) -> Unit, modifier: Modifier) {
     val first = rank == 1; val face = if (first) size.first else size.other
     Column(if (e != null) modifier.tap { onOpen(e.uid) } else modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         // bingkai dengan sayap, tentakel, atau kilat menjulur ke atas dan bawah; ruang ini menjaganya tidak menutup nama
@@ -68,7 +68,8 @@ private fun Champion(e: LeaderEntry?, rank: Int, worn: Map<String, Equipped>?, s
                 if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, worn?.get(e.uid)?.frame, face, animated = true, hold = worn == null)
                 else Box(Modifier.size(face).clip(CircleShape).background(Color.White.copy(alpha = .08f)))
             }
-            Medal(rank, size.label, Modifier.align(Alignment.BottomCenter).offset(y = 9.dp))
+            val small = size.label * .8f
+            Moved(move, small, Modifier.align(Alignment.BottomCenter).offset(y = 9.dp + moveSlot(small)), dark = true) { Medal(rank, size.label, Modifier) }
         }
         Arc(medalOf(rank))
         if (e != null) {

@@ -347,11 +347,7 @@ fun ChatScreen(onBack: () -> Unit) {
                     err.orEmpty() + "\nKetuk untuk coba lagi.", color = Nn.RedT, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp).clickable { kick++ },
                 )
-                msgs.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(NnIcons.get("msg", 2f), null, tint = Nn.Mu, modifier = Modifier.size(30.dp))
-                    Text("Belum ada pesan", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Belum ada pesan. Sapa duluan, yuk.", fontSize = 12.5.sp, color = Nn.Mu)
-                }
+                msgs.isEmpty() -> com.ninonime.app.ui.common.MascotNote("Belum ada pesan", "Sapa duluan, yuk.", Modifier.align(Alignment.Center), "msg")
                 else -> LazyColumn(state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp)) {
                     items(items.size, key = { i -> "${items[i].key}_$i" }, contentType = { i -> items[i]::class }) { idx ->
                         val row = items[idx]

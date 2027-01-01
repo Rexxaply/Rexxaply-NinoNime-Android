@@ -68,7 +68,7 @@ fun KomikGenreScreen(src: String, name: String, onBack: () -> Unit, onOpen: (src
         else Column(Modifier.padding(horizontal = 20.dp)) {
             SourceSegmented(S.src, Modifier.padding(top = 14.dp)) { S.src = it }
             val n = note
-            if (n == null) KomikLoading() else KomikMessage(n, retry = if (retry) ({ tick++ }) else null)
+            if (n == null) KomikLoading() else KomikMessage(n, retry = if (retry) ({ tick++ }) else null, mascot = true)
         }
     }
 }

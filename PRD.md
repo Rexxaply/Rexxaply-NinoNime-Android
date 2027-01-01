@@ -8,7 +8,7 @@ Aturan kerja ada di `AGENTS.md` (jangan commit/push sebelum "kirim" → `dev`, "
 
 ## 1. Ringkasan fitur dan navigasi
 
-Aplikasi satu aktivitas (`MainActivity`) dengan 5 tab (`ui/nav/BottomBar.kt`, `enum Tab`): Beranda, Jadwal, Cari, Favorit, Akun. Belum masuk = `AuthScreen`; sudah masuk tanpa keypass = `GateScreen` di semua tab kecuali Akun.
+Aplikasi satu aktivitas (`NinoActivity` di `MainActivity.kt`) dengan 5 tab (`ui/nav/BottomBar.kt`, `enum Tab`): Beranda, Jadwal, Cari, Favorit, Akun. Belum masuk = `AuthScreen`; sudah masuk tanpa keypass = `GateScreen` di semua tab kecuali Akun.
 
 | Area | Perilaku |
 |---|---|
@@ -172,6 +172,8 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 16. `nn-title-share.sql` tautan bagikan halaman Info (`/i/`). Jalankan sesudah `nn-chapter-share.sql`; memakai kuota harian yang sama.
 
 17. `nn-gaya-nama.sql` gaya nama: kolom `nn_profiles.name_look` dan fungsi `nn_name_look_get`, `nn_name_look_set`, `nn_name_looks`. Berdiri sendiri. Sudah dijalankan 1 Januari 2027, termasuk 20 huruf dan warna bebas (2 sampai 5 warna).
+
+18. `nn-ulang-tahun.sql` hadiah ulang tahun karakter: fungsi `nn_birthday_gift` (20 koin, paling banyak sekali dalam 7 hari). Sesudah `nn-profil.sql`. Dijalankan 1 Januari 2027.
 
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 

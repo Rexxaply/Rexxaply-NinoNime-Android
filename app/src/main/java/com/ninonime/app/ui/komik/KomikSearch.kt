@@ -220,7 +220,7 @@ private fun FilterSheet(S: KomikSearchBox, onClose: () -> Unit) {
                 Segmented(sts.map { it to (STATUS_NAME[it] ?: typeName(it)) }, status) { status = it; keep() }
                 val d = data
                 when {
-                    err != null -> KomikMessage(err.orEmpty(), retry = { tick++ })
+                    err != null -> KomikMessage(err.orEmpty(), retry = { tick++ }, mascot = true)
                     d == null -> KomikLoading()
                     else -> {
                         val g = KomikFilters.group(d.genres)
