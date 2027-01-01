@@ -384,7 +384,7 @@ internal fun ChatBubble(
                             chatText(m.text, m.tags, me, paper, onTag), fontSize = 14.sp, lineHeight = 20.sp, color = if (paper) Paper.INK else Nn.Tx,
                             modifier = Modifier.padding(horizontal = if (m.photo != null) 8.dp else 0.dp),
                         )
-                        m.share?.let { s -> ShareCard(s, paper, { url, title, mod -> CoverImage(url, title, mod) }, Modifier.padding(horizontal = if (m.photo != null) 4.dp else 0.dp).width(252.dp), { onShare(s, true) }) { onShare(s, false) } }
+                        m.share?.let { s -> ShareCard(s, paper, { url, title, mod -> CoverImage(url, title, mod) }, Modifier.padding(horizontal = if (m.photo != null) 4.dp else 0.dp).fillMaxWidth(), { onShare(s, true) }) { onShare(s, false) } }
                         Text(
                             clock(m.at), fontSize = 10.sp, color = if (paper) Paper.MUTE else if (BubbleFeat.of(tier) != null) Nn.Soft else Nn.Mu,
                             modifier = Modifier.align(Alignment.End).padding(end = if (m.photo != null) 8.dp else 0.dp, bottom = if (m.photo != null) 4.dp else 0.dp),

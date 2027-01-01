@@ -114,6 +114,10 @@ fun SaveBar(a: Anime, modifier: Modifier = Modifier, extra: (@Composable RowScop
     }
 }
 
+/** Tombol Koleksi di layar lebar; di HP bentuknya ikon kecil di baris aksi. */
+@Composable
+internal fun ListButton(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = PillBtn("layers", if (on) "Ada di koleksimu" else "Masukkan ke koleksi", on, modifier.fillMaxWidth(), onClick = onClick)
+
 @Composable
 private fun PillBtn(icon: String, label: String, on: Boolean, modifier: Modifier = Modifier, fx: com.ninonime.app.ui.common.ReactKind? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)

@@ -138,6 +138,7 @@ fun CariScreen() {
     val sort = SearchStore.sort[cat].orEmpty().let { v -> if (SORT_OPTS.any { it.first == v }) v else DEFAULT_SORT }
     val dismissField = com.ninonime.app.ui.common.rememberKeyboardDismiss()
     var filterOpen by remember { mutableStateOf(false) }
+    var sceneOpen by remember { mutableStateOf(false) }
     var genreOpen by remember { mutableStateOf(false) }
     val genres = com.ninonime.app.data.source.GenreLogic.normalize(SearchStore.genres[cat].orEmpty())
     val genreNames = remember(cat) { com.ninonime.app.data.source.GenreLogic.listFor(genreKind(cat)).toMap() }
@@ -243,11 +244,19 @@ fun CariScreen() {
                 }
                 com.ninonime.app.data.SearchHints.titles(fresh.take(12).map { it.title }, (topList.take(12) + top).map { it.title })
             }
-            if (!soon) NnField(
-                "", query, { if (it.length <= 60) SearchStore.query[cat] = it }, Modifier.padding(top = 10.dp),
+            if (!soon) Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+              NnField(
+                "", query, { if (it.length <= 60) SearchStore.query[cat] = it }, Modifier.weight(1f),
                 placeholder = when (cat) { ContentCategory.ANIME -> "Cari judul anime"; ContentCategory.DRAMA -> "Cari drama atau film"; else -> "Cari judul donghua" }, leading = "search",
                 keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = androidx.compose.foundation.text.KeyboardActions(onSearch = { applied = query.trim(); dismissField() }), typing = hints,
-            )
+              )
+              // tangkapan layar → judulnya (hanya anime yang dikenal)
+              if (cat != ContentCategory.DRAMA) Box(
+                  Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).clickable { dismissField(); sceneOpen = true },
+                  contentAlignment = Alignment.Center,
+              ) { Icon(NnIcons.get("image", 1.9f), "Cari dari gambar", tint = Nn.Gold, modifier = Modifier.size(21.dp)) }
+            }
+            if (sceneOpen) SceneSheet({ sceneOpen = false }) { SearchStore.query[cat] = it.take(60) }
             if (!soon) Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
               Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -178,6 +178,8 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 20. `nn-tester.sql` lencana tester yang hanya diberikan developer: tabel `nn_tester_badges`, fungsi `nn_testers`, `nn_tester_list`, `nn_tester_set`. Dijalankan 2 Januari 2027.
 21. `nn-bubble.sql` bubble chat gratis lewat pencapaian: tabel `nn_bubble_open`, fungsi `nn_bubble_goals`, `nn_bubble_stats`, `nn_bubble_feats`, dan aturan baru di `nn_style_ok` serta `nn_style_set`. Dijalankan 2 Januari 2027.
 22. `nn-chat-share.sql` kartu anime di Chat Publik: kolom `nn_chat.share`, fungsi `nn_chat_share_clean`, serta `nn_chat_add` dan `nn_chat_list` yang baru. Dijalankan 2 Januari 2027.
+23. `nn-anime-lists.sql` koleksi anime buatan sendiri: tabel `nn_anime_lists` dan `nn_anime_list_items`, fungsi `nn_lists`, `nn_list_items`, `nn_list_save`, `nn_list_drop`, `nn_list_put`. Dijalankan 2 Januari 2027.
+24. `nn-bot-selera.sql` NinoBot dari riwayat: fungsi `nn_bot_taste`. Jalankan sebelum memasang Edge Function `nn-chat-bot` yang baru. Dijalankan 2 Januari 2027.
 
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 

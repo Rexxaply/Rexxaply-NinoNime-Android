@@ -227,9 +227,10 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
 
     // judul + filter ikut tergulir bersama daftar; yang tetap hanya bilah tab & pencarian
     val head: @Composable () -> Unit = {
+        if (q.isBlank()) FavShelf()
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
-                Text("Koleksi", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Tersimpan", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
                     if (all == null) "Memuat…" else "${all.size} anime" + if (newCount > 0) " · $newCount episode baru" else "",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp),

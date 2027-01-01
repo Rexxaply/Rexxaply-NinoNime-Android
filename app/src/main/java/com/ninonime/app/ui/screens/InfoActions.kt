@@ -72,7 +72,7 @@ internal fun InfoActionRow(actions: List<InfoAction>, modifier: Modifier = Modif
                     else -> Icon(NnIcons.get(x.icon, 2f), null, Modifier.size(22.dp), if (x.on) Nn.RedT else Nn.Tx)
                 }
             }
-            Text(x.label, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = if (x.on) Nn.RedT else Nn.Soft, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(x.label, fontSize = if (actions.size > 5) 9.8.sp else 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = if (x.on) Nn.RedT else Nn.Soft, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     }
 }

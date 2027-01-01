@@ -25,8 +25,8 @@ class BotTriggerTest {
         assertTrue(BotTrigger.slashQuery("path/tanya") == null)
         assertTrue(BotTrigger.slashQuery("/tanya apa") == null)
         assertTrue(BotTrigger.slashQuery("") == null)
-        assertTrue(BotTrigger.suggest("").map { it.name } == listOf("/tanya", "/rek"))
-        assertTrue(BotTrigger.suggest("re").map { it.name } == listOf("/rek"))
+        assertTrue(BotTrigger.suggest("").map { it.name } == listOf("/tanya", "/rek", "/rek riwayatku"))
+        assertTrue(BotTrigger.suggest("re").map { it.name } == listOf("/rek", "/rek riwayatku"))
         assertTrue(BotTrigger.suggest("TA").map { it.name } == listOf("/tanya"))
         assertTrue(BotTrigger.suggest("x").isEmpty())
     }

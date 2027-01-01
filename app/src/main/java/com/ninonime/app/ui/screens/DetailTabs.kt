@@ -184,7 +184,7 @@ fun DetailTabBar(selected: DetailTab, onSelect: (DetailTab) -> Unit, modifier: M
             }
             if (b != null) Box(
                 Modifier.align(Alignment.BottomStart).offset(x = iStart).width((iEnd - iStart).coerceAtLeast(0.dp)).height(3.dp)
-                    .clip(CircleShape).background(Nn.Red),
+                    .clip(CircleShape).background(com.ninonime.app.ui.common.LocalPageTone.current.mark),
             )
         }
     }
