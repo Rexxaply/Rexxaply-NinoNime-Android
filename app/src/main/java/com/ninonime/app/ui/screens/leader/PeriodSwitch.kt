@@ -30,32 +30,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.ui.theme.Nn
 
-/** Saklar periode: indikator tebal yang "meregang" — sisi depan bergerak cepat, sisi belakang menyusul (morph ala iOS). */
+/** [widths] = lebar tiap pilihan. Saklar periode: indikator tebal yang "meregang" — sisi depan bergerak cepat, sisi belakang menyusul (morph ala iOS). */
 @Composable
-internal fun PeriodSwitch(labels: List<String>, sel: Int, onSel: (Int) -> Unit) {
-    val segW = 44.dp; val h = 30.dp
+internal fun PeriodSwitch(labels: List<String>, sel: Int, widths: List<Dp> = labels.map { 44.dp }, h: Dp = 30.dp, onSel: (Int) -> Unit) {
+    val stops = remember(widths) { widths.runningFold(0f) { sum, w -> sum + w.value } }
     var prev by remember { mutableIntStateOf(sel) }
     val right = sel >= prev
     LaunchedEffect(sel) { prev = sel }
-    val left by animateFloatAsState(sel.toFloat(), spring(.78f, if (right) 240f else 560f), label = "indL")
-    val rightEdge by animateFloatAsState(sel + 1f, spring(.78f, if (right) 560f else 240f), label = "indR")
-    Box(Modifier.height(h).width(segW * labels.size).clip(CircleShape).background(Color(0x59000000))) {
+    val left by animateFloatAsState(stops[sel], spring(.78f, if (right) 240f else 560f), label = "indL")
+    val rightEdge by animateFloatAsState(stops[sel + 1], spring(.78f, if (right) 560f else 240f), label = "indR")
+    Box(Modifier.height(h).width(stops.last().dp).clip(CircleShape).background(Color(0x59000000))) {
         Box(
-            Modifier.offset(x = segW * left).width(segW * (rightEdge - left)).fillMaxHeight().padding(2.dp).clip(CircleShape).background(Nn.Gold),
+            Modifier.offset(x = left.dp).width((rightEdge - left).coerceAtLeast(0f).dp).fillMaxHeight().padding(2.dp).clip(CircleShape).background(Nn.Gold),
         )
         Row(Modifier.fillMaxSize()) {
             for ((i, p) in labels.withIndex()) {
                 val on = i == sel
                 val col by animateFloatAsState(if (on) 1f else 0f, tween(200), label = "swTx")
                 Box(
-                    Modifier.width(segW).fillMaxHeight().clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onSel(i) },
+                    Modifier.width(widths[i]).fillMaxHeight().clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onSel(i) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(p, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = lerpColor(Nn.Mu, Color(0xFF0B1018), col), maxLines = 1, softWrap = false)
+                    Text(p, fontSize = if (h > 30.dp) 13.sp else 12.sp, fontWeight = FontWeight.ExtraBold, color = lerpColor(Nn.Mu, Color(0xFF0B1018), col), maxLines = 1, softWrap = false)
                 }
             }
         }

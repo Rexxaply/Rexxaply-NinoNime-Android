@@ -73,7 +73,7 @@ internal fun BirthdaySection() {
     val go = LocalOpenTab.current; val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     BirthdayShelf(
-        if (Birthday.today()) "Ulang tahun hari ini" else "Ulang tahun karakter", Birthday.dayLine(), Birthday.gift, busy,
+        Birthday.title, Birthday.dayLine, Birthday.gift, busy,
         onTake = { scope.launch { busy = true; try { NnToast.show(Birthday.take()) } finally { busy = false } } },
         modifier = Modifier.padding(top = 16.dp), mascot = { MascotArt(Mascot.BIRTHDAY, Modifier.fillMaxSize()) },
     ) {

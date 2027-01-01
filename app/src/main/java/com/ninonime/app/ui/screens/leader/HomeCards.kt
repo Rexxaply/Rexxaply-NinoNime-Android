@@ -75,7 +75,7 @@ private fun CardHead(at: Int, onPick: (Int) -> Unit) = Row(Modifier.fillMaxWidth
         Text("Top Leaderboard", color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
         Icon(NnIcons.get("chev", 2.2f), null, Modifier.size(15.dp), Nn.Soft)
     }
-    PeriodSwitch(PERIODS.map { it.first }, at, onPick)
+    PeriodSwitch(PERIODS.map { it.first }, at, onSel = onPick)
 }
 
 /**

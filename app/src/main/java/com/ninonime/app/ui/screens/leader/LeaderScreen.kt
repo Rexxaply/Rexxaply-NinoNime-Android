@@ -1,10 +1,9 @@
 package com.ninonime.app.ui.screens.leader
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,11 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -36,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -70,6 +65,8 @@ fun LeaderScreen(onBack: () -> Unit) {
     val open = LocalOpenTab.current
     var period by remember { mutableStateOf(Leader.openPeriod) }
     LaunchedEffect(period) { Leader.loadPage(period) }
+    // diingat di luar halaman ini, supaya pulang dari profil tetap di periode yang sama
+    val pick: (LeaderPeriod) -> Unit = { period = it; Leader.openPeriod = it }
     val board = Leader.boards[period]; val moves = Leader.moves(period)
     val uid = Supa.session?.userId.orEmpty()
     val worn by rememberWorn(remember(board, uid) { (board?.items.orEmpty().map { it.uid } + uid).filter { it.isNotEmpty() }.distinct() })
@@ -84,7 +81,7 @@ fun LeaderScreen(onBack: () -> Unit) {
                 Top(board, worn, if (cfg.screenWidthDp >= 980) PodiumSize.Wide else PodiumSize.Phone, moves, profile)
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(top = 14.dp)) {
-                Periods(period, Modifier.fillMaxWidth()) { period = it }
+                Periods(period, Modifier.fillMaxWidth(), onPick = pick)
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     rows(rest, period, worn, moves, Dp.Infinity, profile)
                 }
@@ -101,7 +98,7 @@ fun LeaderScreen(onBack: () -> Unit) {
                 item(key = "atas") {
                     // cahaya dari atas halaman sampai tepi layar, melebur sebelum daftarnya
                     Column(Modifier.edgeToEdge(20.dp).background(STAGE_GLOW).lamp().padding(top = 14.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                        Periods(period, Modifier.zIndex(1f).fillMaxWidth(), 20.dp) { period = it }
+                        Periods(period, Modifier.zIndex(1f).fillMaxWidth(), 20.dp, pick)
                         Box(Modifier.widthIn(max = LIST_MAX).fillMaxWidth().padding(horizontal = 14.dp)) {
                             Top(board, worn, if (cfg.screenWidthDp >= 600) PodiumSize.Wide else PodiumSize.Phone, moves, profile)
                         }
@@ -135,22 +132,14 @@ private fun Top(board: LeaderBoard?, worn: Map<String, Equipped>?, size: PodiumS
     else -> com.ninonime.app.ui.common.MascotNote("Belum ada peringkat", "Jadi yang pertama di periode ini. EXP datang dari menonton dan membaca.", Modifier.padding(vertical = 24.dp), "trophy")
 }
 
-/** Pilihan periode. Yang aktif selalu digulir sampai terlihat. [edge] = jarak chip pertama dan terakhir dari tepi. */
+/** Pilihan periode: kelimanya selalu muat tanpa digeser, jadi yang namanya panjang mendapat tempat lebih lebar. */
 @Composable
-private fun Periods(now: LeaderPeriod, modifier: Modifier, edge: Dp = 0.dp, onPick: (LeaderPeriod) -> Unit) {
-    val row = rememberLazyListState(now.ordinal)
-    LaunchedEffect(now) { row.animateScrollToItem((now.ordinal - 1).coerceAtLeast(0)) }
-    LazyRow(modifier, row, PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(LeaderPeriod.entries) { p ->
-            val on = p == now
-            Text(
-                p.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color(0xFF0B1018) else Nn.Soft, maxLines = 1, softWrap = false,
-                modifier = Modifier.clip(CircleShape).background(if (on) Nn.Gold else Nn.S1).border(1.dp, if (on) Nn.Gold else Nn.Line, CircleShape)
-                    .clickable { onPick(p) }.padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-        }
-    }
+private fun Periods(now: LeaderPeriod, modifier: Modifier, edge: Dp = 0.dp, onPick: (LeaderPeriod) -> Unit) = BoxWithConstraints(modifier.padding(horizontal = edge), Alignment.Center) {
+    val room = maxWidth.coerceAtMost(520.dp)
+    PeriodSwitch(LeaderPeriod.entries.map { it.label }, now.ordinal, remember(room) { SHARES.map { room * it } }, 40.dp) { onPick(LeaderPeriod.entries[it]) }
 }
+
+private val SHARES = listOf(.21f, .16f, .29f, .17f, .17f)
 
 /** Kepala daftar: isi daftarnya di kiri, periode EXP-nya di kanan. */
 @Composable
