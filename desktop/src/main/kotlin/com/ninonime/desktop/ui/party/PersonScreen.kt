@@ -1,12 +1,14 @@
 package com.ninonime.desktop.ui.party
 
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -23,6 +25,7 @@ import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Route
+import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.BackPill
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.MovingCover
@@ -61,5 +64,6 @@ internal fun PersonContent(p: PersonPage?, voice: Boolean, opening: Int, failed:
         missing -> Box(Modifier.align(Alignment.Center)) { Notice("Tidak ditemukan", "Datanya sudah tidak ada di AniList.", icon = "search") }
         else -> PersonSkeleton(side, 0.dp, !Looks.moving)
     }
-    if (LocalNavigator.current.stack.size > 1) BackPill(Modifier.padding(start = side, top = 10.dp))
+    // tombolnya diam saat isinya digulir di bawahnya, jadi alasnya harus pekat
+    if (LocalNavigator.current.stack.size > 1) BackPill(Modifier.padding(start = side, top = 10.dp).background(Nn.Bg.copy(alpha = .9f), RoundedCornerShape(20.dp)))
 }
