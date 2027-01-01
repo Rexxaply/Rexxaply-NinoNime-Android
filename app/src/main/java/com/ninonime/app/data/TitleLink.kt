@@ -1,8 +1,6 @@
 package com.ninonime.app.data
 
 import com.ninonime.app.data.komik.ComicLink
-import com.ninonime.app.data.source.SourceRanges
-import com.ninonime.app.data.source.stableId
 
 /** Halaman Info yang dibagikan, sebelum dikirim ke server. [item] = slug komik atau nomor judul; [key] = kunci judul di sumbernya. */
 data class TitleRef(val kind: String, val source: String, val item: String, val key: String = "")
@@ -20,24 +18,13 @@ sealed interface TitleTarget {
  * Jawaban server tetap diperiksa di sini ([target]): 18+, `local`, dan sumber tak dikenal ditolak, dan nomor judul harus benar-benar milik kuncinya.
  */
 object TitleLink {
-    private const val SOON = "mal"               // sama dengan SRC_SOON
     private val HEAD = Regex("^(?:https://${Regex.escape(OwnDomain.HOST)}/i/|ninonime://i/)", RegexOption.IGNORE_CASE)
     private val CODE = Regex("^[A-Za-z0-9]{8,10}$")
-    private val KINDS = mapOf("anime" to ContentCategory.ANIME, "donghua" to ContentCategory.DONGHUA, "drama" to ContentCategory.DRAMA)
     private val NAMES = mapOf("comic" to "Komik", "anime" to "Anime", "donghua" to "Donghua", "drama" to "Drama & Film")
 
-    private fun owns(id: Int, key: String): Boolean {
-        val hit = SourceRanges.of(id) ?: return false
-        return key.isNotBlank() && key.toByteArray().size <= 1200 && key.none { it.isISOControl() || it in "<>\"" } &&
-            stableId(SourceRanges.startOf(hit.sourceId) ?: return false, key, SourceRanges.spanOf(hit.sourceId)) == id
-    }
-
     /** Anime, Donghua, atau Drama; null = tidak bisa dibagikan (18+, sumber tak dikenal, atau kunci judulnya belum diketahui). */
-    fun watch(id: Int, category: ContentCategory, source: String, key: String): TitleRef? {
-        val kind = KINDS.entries.firstOrNull { it.value == category }?.key ?: return null
-        if (source == SOON) return TitleRef("anime", SOON, "$id").takeIf { kind == "anime" && id in 1 until SourceRanges.KISSKH }
-        return TitleRef(kind, source, "$id", key).takeIf { SourceRanges.consistent(id, category, source) && owns(id, key) }
-    }
+    fun watch(id: Int, category: ContentCategory, source: String, key: String): TitleRef? =
+        if (TitleKey.ok(id, category, source, key)) TitleRef(TitleKey.kindOf(category).orEmpty(), source, "$id", if (source == TitleKey.SOON) "" else key) else null
     fun comic(src: String, id: String, sources: Set<String>): TitleRef? = ComicLink.comicSlug(src, id, sources)?.let { TitleRef("comic", src, it) }
 
     fun url(code: String?): String? = code?.takeIf { CODE.matches(it) }?.let { "${OwnDomain.SITE}/i/$it" }
@@ -51,9 +38,9 @@ object TitleLink {
     /** Pemeriksaan jawaban server; null = tidak boleh dibuka. */
     fun target(r: TitleRef, title: String, cover: String, sources: Set<String>): TitleTarget? {
         if (r.kind == "comic") return ComicLink.comicId(r.source, r.item, sources)?.let { TitleTarget.Comic(r.source, it) }
-        val cat = KINDS[r.kind] ?: return null
+        val cat = TitleKey.KINDS[r.kind] ?: return null
         val id = r.item.takeIf { Regex("^[1-9][0-9]{0,9}$").matches(it) }?.toIntOrNull() ?: return null
         if (watch(id, cat, r.source, r.key) == null) return null
-        return TitleTarget.Watch(id, cat, r.source, if (r.source == SOON) "" else r.key, title.filterNot { it.isISOControl() }.take(150), cover.takeIf { it.startsWith("https://") }.orEmpty())
+        return TitleTarget.Watch(id, cat, r.source, if (r.source == TitleKey.SOON) "" else r.key, title.filterNot { it.isISOControl() }.take(150), cover.takeIf { it.startsWith("https://") }.orEmpty())
     }
 }

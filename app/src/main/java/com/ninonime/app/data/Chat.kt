@@ -37,8 +37,12 @@ data class ChatMsg(
     val cf: String? = null,
     /** Lebar banding tinggi [sticker]; 1 untuk stiker biasa. */
     val stickerRatio: Float = 1f,
+    /** Anime yang direkomendasikan lewat kartu; null = tidak ada. */
+    val share: ChatShare? = null,
 ) {
     val level: LevelInfo get() = Level.of(exp, role)
+    /** Tulisan yang ditampilkan; kosong bila pesannya hanya berupa kartu. */
+    val text: String get() = if (share?.bare(body) == true) "" else body
 }
 
 /** Saran saat mengetik "@…". */
@@ -89,6 +93,7 @@ object Chat {
         sChat = o.int("s_chat") ?: -1, sLabel = o.int("s_label") ?: -1, frame = o.str("frame")?.takeIf { it.isNotBlank() } ?: "rank",
         cf = o.str("cf")?.takeIf { it.isNotBlank() },
         stickerRatio = GiphyRules.ratio(o.int("image_w") ?: 0, o.int("image_h") ?: 0),
+        share = ChatShare.parse(o["share"]),
     )
 
     private fun photoOf(o: JsonObject): Photo? =
@@ -103,12 +108,12 @@ object Chat {
         })).map(::msgOf)
 
     /**
-     * Kirim teks (boleh berisi @username & #judul anime), stiker, atau foto (+ keterangan). Foto diunggah ke R2 dulu;
+     * Kirim teks (boleh berisi @username & #judul anime), stiker, foto (+ keterangan), atau kartu anime [share] (+ keterangan). Foto diunggah ke R2 dulu;
      * bila server menolak pesannya, berkas foto dihapus lagi. Mengembalikan pesan galat, atau null bila berhasil.
      */
-    suspend fun send(body: String, replyTo: Long?, sticker: Sticker? = null, tags: List<AnimeTag> = emptyList(), photo: PendingPhoto? = null): String? {
+    suspend fun send(body: String, replyTo: Long?, sticker: Sticker? = null, tags: List<AnimeTag> = emptyList(), photo: PendingPhoto? = null, share: ChatShare? = null): String? {
         val up = photo?.let { Media.upload(it, "chat") }
-        val res = try { post(body, replyTo, sticker, tags, up) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
+        val res = try { post(body, replyTo, sticker, tags, up, share) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
         val err = res?.str("error")
         if (err != null) up?.let { Media.remove(it.key) }
         // @NinoBot / /tanya / /rek: minta bot menjawab. Semua keputusan (cooldown, cache, plafon) di server; di sini cukup menembak sekali.
@@ -139,7 +144,7 @@ object Chat {
         }
     }
 
-    private suspend fun post(body: String, replyTo: Long?, sticker: Sticker?, tags: List<AnimeTag>, photo: Photo?): JsonObject? =
+    private suspend fun post(body: String, replyTo: Long?, sticker: Sticker?, tags: List<AnimeTag>, photo: Photo?, share: ChatShare?): JsonObject? =
         Supa.rpc("nn_chat_add", buildJsonObject {
             put("p_body", body.trim())
             if (replyTo != null) put("p_reply", replyTo)
@@ -148,6 +153,7 @@ object Chat {
                 tags.forEach { t -> add(buildJsonObject { put("id", t.id); put("t", t.title) }) }
             })
             if (photo != null) { put("p_image", photo.key); put("p_iw", photo.w); put("p_ih", photo.h) }
+            if (share != null) put("p_share", share.json)
         }).obj()
 
     suspend fun delete(id: Long) { Supa.rpc("nn_chat_delete", buildJsonObject { put("p_id", id) }) }

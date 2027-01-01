@@ -1,5 +1,7 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.player.PlayerHost
+import com.ninonime.app.data.ChatShare
 import com.ninonime.app.ui.common.ChatBackdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -147,6 +149,7 @@ fun ChatScreen(onBack: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf<PendingPhoto?>(null) }
     var viewing by remember { mutableStateOf<String?>(null) }
+    var share by remember { mutableStateOf<ChatShare?>(null) }; var sharing by remember { mutableStateOf(false) }
     val picker = rememberPhotoPicker { photo = it }
     var stickers by remember { mutableStateOf(false) }
     var walls by remember { mutableStateOf(false) }
@@ -292,16 +295,16 @@ fun ChatScreen(onBack: () -> Unit) {
 
     fun send(sticker: Sticker? = null) {
         val body = if (sticker == null) input.text.trim() else ""
-        val pic = if (sticker == null) photo else null
-        if (sending || (sticker == null && body.isEmpty() && pic == null)) return
+        val pic = if (sticker == null) photo else null; val card = if (sticker == null) share else null
+        if (sending || (sticker == null && body.isEmpty() && pic == null && card == null)) return
         sending = true
         scope.launch {
             try {
                 val t = if (sticker == null) tags.filter { body.contains("#" + it.title) }.distinctBy { it.id }.take(3) else emptyList()
-                val e = Chat.send(body, reply?.id, sticker, t, pic)
+                val e = Chat.send(body, reply?.id, sticker, t, pic, card)
                 if (e != null) com.ninonime.app.ui.common.NnToast.show(e)
                 else {
-                    if (sticker == null) { input = TextFieldValue(""); tags.clear(); photo = null }
+                    if (sticker == null) { input = TextFieldValue(""); tags.clear(); photo = null; share = null }
                     reply = null; newFrom = null; picked = null
                     runCatching { Chat.list(after = msgs.lastOrNull()?.id, limit = 100) }.onSuccess { merge(it) }
                     settle(); list.animateScrollToItem(0)
@@ -381,7 +384,7 @@ fun ChatScreen(onBack: () -> Unit) {
                                     onSticker = { picked = null; stickerOpt = m.sticker },
                                     onPhoto = { picked = null; viewing = m.photo?.url },
                                     onReply = { startReply(m) },
-                                    onCopy = { clip.setText(AnnotatedString(m.body)); picked = null; com.ninonime.app.ui.common.NnToast.show("Disalin") },
+                                    onCopy = { clip.setText(AnnotatedString(m.text.ifEmpty { m.share?.title.orEmpty() })); picked = null; com.ninonime.app.ui.common.NnToast.show("Disalin") },
                                     onDelete = {
                                         picked = null
                                         scope.launch {
@@ -399,6 +402,7 @@ fun ChatScreen(onBack: () -> Unit) {
                                         runCatching { focus.requestFocus() }
                                     },
                                     onTag = { t -> openAnime(Anime(id = t.id, title = t.title), "rel") },
+                                    onShare = { s, play -> if (play) PlayerHost.openFirst(s.anime, s.episode) else openAnime(s.anime, "link") },
                                 ) }
                             }
                         }
@@ -495,8 +499,10 @@ fun ChatScreen(onBack: () -> Unit) {
             }
             if (showAnime) animes.forEach { a ->
                 SuggestRow(onClick = {
-                    insert(t.range, "#${a.title} ")
-                    if (tags.none { it.id == a.id }) tags += AnimeTag(a.id, a.title)
+                    // jadi kartu; bila ada tulisan lain, judulnya tetap tersebut di kalimatnya
+                    val card = ChatShare.of(a, SourceRegistry.keyOf(a)); val alone = input.text.removeRange(t.range.first, t.range.last + 1).isBlank()
+                    if (card != null) { share = card; insert(t.range, if (alone) "" else "${a.title} ") }
+                    else { insert(t.range, "#${a.title} "); if (tags.none { it.id == a.id }) tags += AnimeTag(a.id, a.title) }
                 }) {
                     CoverImage(a.cover, a.title, Modifier.size(width = 30.dp, height = 42.dp).clip(RoundedCornerShape(7.dp)))
                     Column(Modifier.weight(1f)) {
@@ -508,53 +514,13 @@ fun ChatScreen(onBack: () -> Unit) {
             }
         }
 
-        // ---- kolom tulis ----
-        Column(
-            Modifier.fillMaxWidth().background(Color(0xFF0E141F)).navigationBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            reply?.let { r -> ChatReplyBar(r) { reply = null } }
-            photo?.let { p -> PendingPhotoChip(p) { photo = null } }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(15.dp)).clickable { stickers = true },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(NnIcons.get("smile", 2f), "Stiker", tint = Nn.Gold, modifier = Modifier.size(22.dp)) }
-                // multi-baris: tumbuh sampai 5 baris, lalu isinya bisa digeser dari awal sampai akhir teks
-                val shape = RoundedCornerShape(18.dp)
-                Box(
-                    Modifier.weight(1f).heightIn(min = 46.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(horizontal = 14.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (input.text.isEmpty()) Text(
-                        when { photo != null -> "Tambah keterangan…"; reply != null -> "Tulis balasan…"; else -> "Tulis pesan… (@ sebut, # anime)" },
-                        fontSize = 15.sp, color = Nn.Mu.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    BasicTextField(
-                        value = input, onValueChange = { if (it.text.length <= 300) input = it },
-                        textStyle = TextStyle(fontFamily = Jakarta, fontSize = 15.sp, lineHeight = 21.sp, color = Nn.Tx),
-                        cursorBrush = SolidColor(Nn.Gold), maxLines = 5,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    )
-                }
-                PhotoButton(picker)
-                val ok = (input.text.isNotBlank() || photo != null) && !sending
-                Box(
-                    Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(if (ok) Nn.Red else Nn.S2).clickable(enabled = ok) { send() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (sending) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    else Icon(NnIcons.get("send", 2f), "Kirim", tint = if (ok) Color.White else Nn.Mu, modifier = Modifier.size(20.dp))
-                }
-            }
-            if (input.text.length >= 250) Text(
-                "${input.text.length}/300", fontSize = 11.sp, color = if (input.text.length >= 300) Nn.RedT else Nn.Mu,
-                modifier = Modifier.align(Alignment.End).padding(end = 60.dp),
-            )
-        }
+        ChatWriteBar(
+            input, { input = it }, focus, picker, sending, reply, { reply = null }, photo, { photo = null }, share, { share = null },
+            onSticker = { stickers = true }, onShare = { sharing = true }, onSend = { send() },
+        )
     }
 
+    if (sharing) ChatShareSheet(onPick = { share = it; sharing = false; runCatching { focus.requestFocus() } }, onClose = { sharing = false })
     // ---- stiker ----
     if (stickers) StickerPanel(onPick = { s -> stickers = false; send(s) }, onClose = { stickers = false })
     userStickers?.let { u -> StickerPanel(onPick = { s -> userStickers = null; send(s) }, onClose = { userStickers = null }, only = u) }

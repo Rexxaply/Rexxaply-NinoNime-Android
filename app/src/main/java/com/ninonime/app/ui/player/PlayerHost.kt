@@ -124,6 +124,8 @@ object PlayerHost {
     var error by mutableStateOf<String?>(null); private set
     /** Dibuka lewat [openFirst] dan episodenya belum diketahui: [episode] masih 0 dan daftar episodenya kosong. */
     var picking by mutableStateOf(false); private set
+    /** Episode yang diminta selama [picking]; 0 = yang terakhir ditonton atau paling awal. */
+    private var pickAt = 0
     /** Pengganti tulisan "Episode N" selama [picking]; null = episodenya sudah diketahui. */
     val pickText: String? get() = if (!picking) null else if (error == null) "Memuat episode…" else "Episode belum bisa dimuat"
     /** Keterangan singkat di bawah spinner (mis. "Menyiapkan stream…"); null = tanpa keterangan. */
@@ -862,11 +864,11 @@ object PlayerHost {
      * diputar lewat [open]. Yang dipilih = terakhir ditonton, atau yang paling awal ([SeasonLogic.start]), sama dengan tombol di Info.
      * Menutup pemutar atau membuka judul lain membatalkan pengambilannya.
      */
-    fun openFirst(a: Anime) {
+    fun openFirst(a: Anime, at: Int = 0) {
         if (a.category == ContentCategory.MATURE && !MatureMode.show) return
         if (a.category == ContentCategory.DRAMA && com.ninonime.app.data.source.drama.DramaConfig.teaser) return
         // ketukan ganda, atau judul ini masih terbuka di pemutar kecil: tampilkan yang sudah ada, jangan memuat ulang
-        if (anime?.id == a.id && mode != Mode.HIDDEN && !isLocal && error == null) { docked = 0; mode = Mode.FULL; return }
+        if (anime?.id == a.id && mode != Mode.HIDDEN && !isLocal && error == null && (at == 0 || episode == at)) { docked = 0; mode = Mode.FULL; return }
         com.ninonime.app.data.AnimeCache.put(a)
         ThemeAudio.stop()
         saveProgress()
@@ -876,7 +878,7 @@ object PlayerHost {
         sleepHold = false
         if (casting) CastHost.hold()
         castTried.clear(); castSubUrl = null
-        anime = a; episode = 0; total = 0; epInfos = emptyMap(); picking = true
+        anime = a; episode = 0; total = 0; epInfos = emptyMap(); picking = true; pickAt = at
         posMs = 0; bufMs = 0; durMs = 0; resumeMs = 0; resetSkip()
         exo?.stop(); exo?.clearMediaItems()
         playing = false; loading = true; statusText = "Memuat episode…"
@@ -886,7 +888,7 @@ object PlayerHost {
             if (r.exceptionOrNull() is kotlinx.coroutines.CancellationException || !isActive) return@launch
             val eps = r.getOrNull().orEmpty()
             WatchHistory.ensure()
-            val n = SeasonLogic.start(eps.map { it.n }, WatchHistory.entries.firstOrNull { it.animeId == a.id }?.episode)
+            val n = eps.firstOrNull { it.n == at }?.n ?: SeasonLogic.start(eps.map { it.n }, WatchHistory.entries.firstOrNull { it.animeId == a.id }?.episode)
             if (n == null) {
                 loading = false; statusText = null
                 error = r.exceptionOrNull()?.let { it.message ?: "Episode belum bisa dimuat." } ?: "Belum ada episode untuk judul ini."
@@ -901,7 +903,7 @@ object PlayerHost {
         }
     }
     /** Buka lagi yang gagal dimuat. */
-    private fun reopen(a: Anime) = if (picking) openFirst(a) else open(a, episode)
+    private fun reopen(a: Anime) = if (picking) openFirst(a, pickAt) else open(a, episode)
 
     /** Kosongkan daftar server & semua keadaan milik video sebelumnya. */
     private fun clearMedia() {

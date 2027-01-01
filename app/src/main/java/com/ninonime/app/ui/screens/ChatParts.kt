@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.CoverImage
+import com.ninonime.app.ui.common.ShareCard
+import com.ninonime.app.data.ChatShare
 import com.ninonime.app.ui.common.Paper
 import com.ninonime.app.data.BubbleFeat
 import androidx.compose.animation.AnimatedVisibility
@@ -297,7 +300,7 @@ internal fun StickerImage(key: String, sz: Int, modifier: Modifier = Modifier, r
 internal fun ChatBubble(
     m: ChatMsg, head: Boolean, me: String?, picked: Boolean, flash: Boolean,
     onTap: () -> Unit, onSticker: () -> Unit, onPhoto: () -> Unit, onReply: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit,
-    onQuote: () -> Unit, onName: () -> Unit, onTag: (AnimeTag) -> Unit,
+    onQuote: () -> Unit, onName: () -> Unit, onTag: (AnimeTag) -> Unit, onShare: (ChatShare, Boolean) -> Unit = { _, _ -> },
 ) {
     val mine = m.mine
     val haptic = LocalHapticFeedback.current
@@ -377,10 +380,11 @@ internal fun ChatBubble(
                     ) {
                         ChatQuote(m, paper, onQuote)
                         m.photo?.let { p -> PhotoBox(p, 270.dp, onPhoto) }
-                        if (m.body.isNotBlank()) Text(
-                            chatText(m.body, m.tags, me, paper, onTag), fontSize = 14.sp, lineHeight = 20.sp, color = if (paper) Paper.INK else Nn.Tx,
+                        if (m.text.isNotBlank()) Text(
+                            chatText(m.text, m.tags, me, paper, onTag), fontSize = 14.sp, lineHeight = 20.sp, color = if (paper) Paper.INK else Nn.Tx,
                             modifier = Modifier.padding(horizontal = if (m.photo != null) 8.dp else 0.dp),
                         )
+                        m.share?.let { s -> ShareCard(s, paper, { url, title, mod -> CoverImage(url, title, mod) }, Modifier.padding(horizontal = if (m.photo != null) 4.dp else 0.dp).width(252.dp), { onShare(s, true) }) { onShare(s, false) } }
                         Text(
                             clock(m.at), fontSize = 10.sp, color = if (paper) Paper.MUTE else if (BubbleFeat.of(tier) != null) Nn.Soft else Nn.Mu,
                             modifier = Modifier.align(Alignment.End).padding(end = if (m.photo != null) 8.dp else 0.dp, bottom = if (m.photo != null) 4.dp else 0.dp),
@@ -390,7 +394,7 @@ internal fun ChatBubble(
                 AnimatedVisibility(picked, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         ChatAction("reply", "Balas", Nn.Tx, onReply)
-                        if (m.body.isNotBlank()) ChatAction("copy", "Salin", Nn.Tx, onCopy)
+                        if (m.text.isNotBlank() || m.share != null) ChatAction("copy", "Salin", Nn.Tx, onCopy)
                         if (mine) ChatAction("trash", "Hapus", Nn.RedT, onDelete)
                     }
                 }
