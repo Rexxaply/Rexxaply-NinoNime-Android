@@ -158,7 +158,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
     val noBanner = banner.isEmpty() && (topErr != null || KomikCache.homeTop[src] != null)
     val bannerPx = if (noBanner) 0f else with(LocalDensity.current) { (bannerH * 0.8f).toPx() }
     val shade by remember(list, bannerPx) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > bannerPx } }
-    val brand: @Composable () -> Unit = { Column { KomikHeader(); GreetingLine(greeting(), Account.displayName) } }
+    val brand: @Composable () -> Unit = { KomikHeader() }
     val open = { c: KomikItem -> onOpen(c.src, c.id) }
     val all = { type: String -> KomikBrowseState.pendingSrc = src; KomikBrowseState.pendingType = type; onSearch() }
     Box(Modifier.fillMaxSize()) {
@@ -170,7 +170,12 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
                     else -> BannerLoading(Modifier.edgeToEdge(20.dp)) { brand() }
                 }
             }
-            item("kutipan") { QuoteLine(QUOTES, KomikHomeState.quote, Modifier.padding(top = 16.dp)) { KomikHomeState.quote = it } }
+            item("kutipan") {
+                Column {
+                    GreetingLine(greeting(), Account.displayName, Modifier.padding(top = 14.dp))
+                    QuoteLine(QUOTES, KomikHomeState.quote, Modifier.padding(top = 8.dp)) { KomikHomeState.quote = it }
+                }
+            }
             if (reads.isNotEmpty()) item("lanjut") {
                 Column {
                     SectionTitle("Lanjut baca", Modifier.padding(top = 22.dp, bottom = 12.dp))

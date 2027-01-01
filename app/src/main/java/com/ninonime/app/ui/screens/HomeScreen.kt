@@ -50,7 +50,7 @@ fun greeting(hour: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) = whe
     else -> "Selamat Malam"
 }
 
-/** Beranda: banner rekomendasi (logo & salam menempel di atasnya), kutipan, lalu bagian-bagian [homeSections]. */
+/** Beranda: banner rekomendasi (logo menempel di atasnya), salam, kutipan, lalu bagian-bagian [homeSections]. */
 @Composable
 fun HomeScreen() {
     var hour by rememberSaveable { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
@@ -72,12 +72,9 @@ fun HomeScreen() {
     val bannerPx = if (banner?.isEmpty() == true) 0f else with(LocalDensity.current) { (bannerH * 0.8f).toPx() }
     val shade by remember(bannerPx) { derivedStateOf { st.firstVisibleItemIndex > 0 || st.firstVisibleItemScrollOffset > bannerPx } }
     val brand: @Composable () -> Unit = {
-        Column {
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.height(34.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { com.ninonime.app.ui.komik.SwitchModeButton(toRead = true); ChatButton(); NotifBell() }
-            }
-            GreetingLine(greeting(hour), Account.displayName)
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.height(34.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { com.ninonime.app.ui.komik.SwitchModeButton(toRead = true); ChatButton(); NotifBell() }
         }
     }
     val barPx = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(LocalDensity.current)
@@ -91,7 +88,8 @@ fun HomeScreen() {
                         banner.isEmpty() -> Box(Modifier.statusBarsPadding()) { brand() }
                         else -> AnimeBanner(banner, Modifier.edgeToEdge(20.dp), brand)
                     }
-                    QuoteLine(ANIME_QUOTES, AnimeQuoteState.index, Modifier.padding(top = 16.dp)) { AnimeQuoteState.index = it }
+                    GreetingLine(greeting(hour), Account.displayName, Modifier.padding(top = 14.dp))
+                    QuoteLine(ANIME_QUOTES, AnimeQuoteState.index, Modifier.padding(top = 8.dp)) { AnimeQuoteState.index = it }
                 }
             }
             homeSections(onFold = {

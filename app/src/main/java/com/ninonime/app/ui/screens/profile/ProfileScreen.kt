@@ -16,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,7 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Testers
+import com.ninonime.app.ui.screens.ComparePage
 import com.ninonime.app.ui.screens.ProfileShareDialog
+import com.ninonime.app.ui.screens.QrPage
 import com.ninonime.app.ui.screens.daysSince
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
@@ -46,10 +51,16 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
     val me = d.me
     if (me == null) { Waiting(d, onBack); return }
     var share by remember(me.uid) { mutableStateOf(false) }
+    var page by rememberSaveable(me.uid) { mutableStateOf("") }
+    LaunchedEffect(Unit) { Testers.load() }
+    if (page == "qr") { QrPage(me) { page = "" }; return }
+    if (page == "banding") { ComparePage(me.username, { page = "" }); return }
     val skin = rememberProfileSkin(me.primaryColor, me.accentColor, me.banner, me.bannerVideo, me.avatar)
+    val compare = if (!me.mine && me.historyPublic && me.username.isNotBlank()) ({ page = "banding" }) else null
+    val more: @Composable (Modifier) -> Unit = { m -> MoreButton(me.mine, onEdit, { share = true }, { page = "qr" }, compare, m) }
     CompositionLocalProvider(LocalProfileSkin provides skin) {
-        if (LocalConfiguration.current.screenWidthDp >= WIDE) WideProfile(d, me, onBack, onEdit) { share = true }
-        else PhoneProfile(d, me, onBack, onEdit) { share = true }
+        if (LocalConfiguration.current.screenWidthDp >= WIDE) WideProfile(d, me, onBack, more)
+        else PhoneProfile(d, me, onBack, more)
         if (share) ProfileShareDialog(me, d.frame, d.level, d.streak, daysSince(me.joined), d.equipped) { share = false }
     }
 }

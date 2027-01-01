@@ -42,6 +42,8 @@ object Exp {
     data class Recap(
         val period: String, val minutes: Int, val episodes: Int, val anime: Int, val active: Int, val likes: Int, val comments: Int, val exp: Int,
         val series: List<Bar>, val top: List<TopAnime>, val chats: Int = 0, val genres: List<Pair<String, Int>> = emptyList(),
+        /** Bulan yang sudah lewat; null = periode yang sedang berjalan. */
+        val month: java.time.YearMonth? = null,
     )
     data class Claim(val gained: Int, val bonus: Int, val already: Boolean, val day: Int, val streak: Int, val coins: Int)
 
@@ -186,6 +188,13 @@ object Exp {
         val expBatch = expJob.await()
         val extraDates = watchDatesJob.await() + readDatesJob.await()
         val shared = expBatch?.let { RecapSync.summarizeActivity(period, today, it.rows, extraDates) }
+        recapOf(o, period, expBatch, shared, w)
+    }
+
+    /** Rekap tontonan satu bulan penuh yang sudah lewat (`supabase/nn-paket-2.sql`). null = belum ada. */
+    suspend fun recapMonth(m: java.time.YearMonth): Recap? = (Supa.rpc("nn_recap_month", buildJsonObject { put("p_month", m.atDay(1).toString()) }) as? JsonObject)?.let { recapOf(it, "month", null, null, null).copy(month = m) }
+
+    private fun recapOf(o: JsonObject, period: String, expBatch: ExpLogBatch?, shared: SharedActivitySummary?, w: RecapPeriodWindow?): Recap {
         val months = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
         val series = (o["series"] as? JsonArray).orEmpty().mapNotNull {
             (it as? JsonObject)?.let { b -> Bar(b.s("label").let { l -> if (period == "year") months.getOrNull((l.toIntOrNull() ?: 0) - 1) ?: l else l }, b.i("v")) }
@@ -194,16 +203,16 @@ object Exp {
             (e as? JsonObject)?.let { t -> TopAnime((t["anime_id"] as? JsonPrimitive)?.longOrNull ?: 0, t.s("title"), t.s("cover"), t.i("minutes"), t.i("eps")) }
         }
         val syncedExp = when {
-            shared == null -> o.i("exp")
+            shared == null || expBatch == null -> o.i("exp")
             expBatch.truncated -> maxOf(shared.exp, o.i("exp"))
             else -> shared.exp
         }
         val syncedActive = when {
-            shared == null -> o.i("active")
+            shared == null || expBatch == null || w == null -> o.i("active")
             expBatch.truncated -> maxOf(shared.activeDays, o.i("active")).coerceAtMost(w.elapsedDays)
             else -> shared.activeDays
         }
-        Recap(period, o.i("minutes"), o.i("episodes"), o.i("anime"), syncedActive, o.i("likes"), o.i("comments"), syncedExp, series, top, o.i("chats"),
+        return Recap(period, o.i("minutes"), o.i("episodes"), o.i("anime"), syncedActive, o.i("likes"), o.i("comments"), syncedExp, series, top, o.i("chats"),
             (o["genres"] as? JsonArray).orEmpty().mapNotNull { g -> (g as? JsonObject)?.let { it.s("name") to it.i("n") } })
     }
 

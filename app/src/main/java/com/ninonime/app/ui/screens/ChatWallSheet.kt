@@ -44,6 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.ChatWall
+import com.ninonime.app.data.Enters
+import com.ninonime.app.data.Entrance
+import com.ninonime.app.data.Social
+import com.ninonime.app.ui.common.EnterCard
+import com.ninonime.app.ui.common.EnterPicker
 import com.ninonime.app.data.NameLooks
 import com.ninonime.app.ui.common.ChatWallpaper
 import com.ninonime.app.ui.common.ChatWalls
@@ -67,8 +72,13 @@ internal fun ChatWallSheet(onClose: () -> Unit) {
             val cols = ((maxWidth.value - 40f) / 118f).toInt().coerceIn(3, 6)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 Text("Pengaturan chat", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
-                Text("Pilih latar chatmu. Hanya kamu yang melihatnya, dan ikut terpasang di HP dan PC.", fontSize = 13.sp, lineHeight = 18.sp, color = Nn.Mu, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                Text("Semua pilihan di sini ikut terpasang di HP dan PC.", fontSize = 13.sp, lineHeight = 18.sp, color = Nn.Mu, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
                 NameRow { naming = true }
+                val face = Social.myAvatar
+                EnterPicker(Enters.mine, still, Modifier.padding(top = 18.dp, bottom = 4.dp), {
+                    EnterCard(Entrance("", Account.displayName, face, Enters.mine), still, face = { Avatar(Account.displayName, face, 36) }) { NameText(Account.displayName, NameLooks.mine, 16f, Color.White) }
+                }, Enters::pick)
+                Text("Latar chat", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
                 Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
                     ChatWall.entries.chunked(cols).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

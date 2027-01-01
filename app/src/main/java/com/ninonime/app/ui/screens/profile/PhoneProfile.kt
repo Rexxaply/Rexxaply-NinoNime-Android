@@ -43,7 +43,7 @@ private val TABS = listOf("Profil", "Riwayat", "Aktivitas")
 
 /** Profil di HP: satu kolom dengan tiga tab. Gradasinya diam, isinya yang bergulir. */
 @Composable
-internal fun PhoneProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit, onEdit: () -> Unit, onShare: () -> Unit) {
+internal fun PhoneProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit, more: @Composable (Modifier) -> Unit) {
     var tab by rememberSaveable(me.uid) { mutableIntStateOf(0) }
     var past by rememberSaveable(me.uid) { mutableStateOf(ProfileList.WATCH) }
     var doing by rememberSaveable(me.uid) { mutableStateOf(ProfileList.SUMMARY) }
@@ -72,7 +72,7 @@ internal fun PhoneProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit,
                 // efek menutupi kartu dari atas dan ikut bergulir bersama isinya
                 d.equipped.effect?.let { EffectLayer(it, Modifier.topOverlay(EFFECT_ASPECT)) }
                 // di atas efek, supaya tombolnya tidak tertutup bunga atau api
-                BannerBar(bar, onBack) { MoreButton(me.mine, onEdit, onShare) }
+                BannerBar(bar, onBack) { more(Modifier) }
             }
         }
     }

@@ -37,6 +37,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Exp
+import com.ninonime.app.data.Flashbacks
+import com.ninonime.app.data.RecapDuels
+import com.ninonime.app.data.RecapSync
+import com.ninonime.app.ui.common.MonthBar
+import java.time.YearMonth
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
@@ -49,24 +54,32 @@ import kotlinx.coroutines.launch
 internal fun RecapPage(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var period by remember { mutableStateOf("week") }
+    val want = remember { Flashbacks.wanted.also { Flashbacks.wanted = null } }
+    var period by remember { mutableStateOf(if (want != null) "month" else "week") }
+    val thisMonth = remember { YearMonth.now(RecapSync.WIB) }
+    var month by remember { mutableStateOf(want ?: thisMonth) }
+    var versus by remember { mutableStateOf(false) }
+    val past = month.takeIf { period == "month" && it != thisMonth }
+    val key = past?.toString() ?: period
     var data by remember { mutableStateOf<Map<String, Exp.Recap?>>(emptyMap()) }
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     val layer = rememberGraphicsLayer()
-    LaunchedEffect(period, tick) {
-        if (period !in data) runCatching { Exp.recap(period) }.onSuccess { data = data + (period to it); err = null }.onFailure { err = it.message ?: "Rekap belum bisa dimuat." }
+    LaunchedEffect(key, tick) {
+        if (key !in data) runCatching { if (past != null) Exp.recapMonth(past) else Exp.recap(period) }.onSuccess { data = data + (key to it); err = null }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; err = it.message ?: "Rekap belum bisa dimuat." }
     }
+    if (versus) { ComparePage(null, { versus = false }, if (period == "month") month else startMonth()); return }
     PageFrameFixed("Rekap tontonan", onBack, trailing = {
-        Box(Modifier.size(40.dp).clip(CircleShape).clickable { data = data - period; err = null; tick++ }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(CircleShape).clickable { data = data - key; err = null; tick++ }, contentAlignment = Alignment.Center) {
             Icon(NnIcons.get("refresh", 2.2f), "Muat ulang", tint = Nn.Tx, modifier = Modifier.size(20.dp))
         }
     }) {
         val periods = listOf("week" to "Mingguan", "month" to "Bulanan", "year" to "Tahunan")
         val subs = listOf("Minggu ini", "Bulan ini", "Tahun ini")
         LvTabs(periods.map { it.second }, periods.indexOfFirst { it.first == period }, subs) { period = periods[it].first }
-        val r = data[period]
+        if (period == "month") MonthBar(month, RecapDuels.FIRST, Modifier.padding(top = 12.dp), thisMonth) { month = it }
+        val r = data[key]
         if (r == null) {
             Text(err ?: "Memuat rekap…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp, start = 4.dp))
             return@PageFrameFixed
@@ -83,7 +96,7 @@ internal fun RecapPage(onBack: () -> Unit) {
                     busy = false
                 }
             }
-            val label = recapTitle(period)
+            val label = recapTitle(period, past)
             RecapButton("Bagikan", "send", true, busy, Modifier.fillMaxWidth()) { run { bmp -> shareImage(ctx, bmp, "$label-ku di NinoNime") } }
             RecapButton("Simpan ke galeri", "image", false, busy, Modifier.fillMaxWidth()) {
                 run { bmp ->
@@ -91,6 +104,7 @@ internal fun RecapPage(onBack: () -> Unit) {
                     com.ninonime.app.ui.common.NnToast.show(if (ok) "Tersimpan di galeri (Pictures/NinoNime)." else "Menyimpan butuh Android 10. Pakai Bagikan saja.")
                 }
             }
+            RecapButton("Bandingkan dengan teman", "user", false, busy, Modifier.fillMaxWidth()) { versus = true }
             Text("Gambarnya 9:16, pas untuk story.", fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     }

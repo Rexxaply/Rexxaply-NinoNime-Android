@@ -53,7 +53,7 @@ private val CardShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
 /** Profil di tablet: kartunya di kiri, daftar aktivitas di kanan, dan bannernya memudar di belakang keduanya. */
 @Composable
-internal fun WideProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit, onEdit: () -> Unit, onShare: () -> Unit) {
+internal fun WideProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit, more: @Composable (Modifier) -> Unit) {
     var list by rememberSaveable(me.uid) { mutableStateOf(ProfileList.WATCH) }
     val k = LocalProfileSkin.current
     val roomy = LocalConfiguration.current.screenWidthDp >= 900
@@ -72,7 +72,7 @@ internal fun WideProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit, 
                             }
                         }
                         d.equipped.effect?.let { EffectLayer(it, Modifier.topOverlay(EFFECT_ASPECT)) }
-                        MoreButton(me.mine, onEdit, onShare, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                        more(Modifier.align(Alignment.TopEnd).padding(12.dp))
                     }
                 }
             }

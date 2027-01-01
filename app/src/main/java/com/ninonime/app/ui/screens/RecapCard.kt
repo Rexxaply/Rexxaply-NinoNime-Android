@@ -56,12 +56,14 @@ private val GoldL = Color(0xFFF6C85C)
 private fun monthName(d: LocalDate) = d.month.getDisplayName(DateStyle.FULL, ID)
 
 /** Judul rekap menurut kalender WIB: Minggu Ini / nama bulan / tahun. */
-internal fun recapTitle(period: String): String {
+internal fun recapTitle(period: String, month: java.time.YearMonth? = null): String {
+    if (month != null) return "Rekap ${monthName(month.atDay(1))}"
     val t = LocalDate.now(WIB)
     return when (period) { "year" -> "Rekap ${t.year}"; "month" -> "Rekap ${monthName(t)}"; else -> "Rekap Minggu Ini" }
 }
 
-private fun recapRange(period: String): String {
+private fun recapRange(period: String, month: java.time.YearMonth? = null): String {
+    if (month != null) return "1 - ${month.lengthOfMonth()} ${monthName(month.atDay(1))} ${month.year}"
     val t = LocalDate.now(WIB)
     return when (period) {
         "year" -> "Januari - ${monthName(t)} ${t.year}"
@@ -98,16 +100,16 @@ private fun RecapCardBody(r: Exp.Recap) {
         RecapHeader()
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                "NINONIME  ·  ${when (r.period) { "year" -> "TAHUN INI"; "month" -> "BULAN INI"; else -> "MINGGU INI" }}",
+                "NINONIME  ·  ${when (r.period) { "year" -> "TAHUN INI"; "month" -> if (r.month != null) "REKAP BULANAN" else "BULAN INI"; else -> "MINGGU INI" }}",
                 fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Soft, letterSpacing = 2.sp,
             )
             Text(
-                recapTitle(r.period), fontFamily = RecapDisplay, fontSize = 33.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 40.sp,
+                recapTitle(r.period, r.month), fontFamily = RecapDisplay, fontSize = 33.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 40.sp,
                 style = TextStyle(brush = Brush.horizontalGradient(listOf(Color.White, GoldL))),
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.width(30.dp).height(4.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(Nn.Red, Nn.Gold))))
-                Text(recapRange(r.period), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold)
+                Text(recapRange(r.period, r.month), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold)
             }
         }
         BigStats(r)

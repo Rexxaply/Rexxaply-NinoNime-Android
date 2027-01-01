@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxSize
+import com.ninonime.app.data.Mascot
+import com.ninonime.app.data.Testers
+import com.ninonime.app.ui.common.MascotArt
+import com.ninonime.app.ui.common.TesterCard
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +37,7 @@ internal fun About(d: ProfileData, me: PublicProfile, last: Boolean = true) = Co
     val k = LocalProfileSkin.current
     if (last) me.last?.let { Panel("Terakhir ditonton") { WatchLine(it) } }
     StatPanel(d, me)
+    if (Testers.has(me.username)) TesterCard { MascotArt(Mascot.TROPHY, Modifier.fillMaxSize()) }
     me.song?.let { ProfileMusicCard(it) }
     daysSince(me.joined)?.let { n ->
         Entry("Gabung sejak") {

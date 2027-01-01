@@ -172,6 +172,7 @@ internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modif
         )
         if (m.verified) VerifiedDot()
         RolePill(m.role)
+        if (com.ninonime.app.data.Testers.has(m.username)) com.ninonime.app.ui.common.TesterPill()
         // daftar chat/diskusi: cukup emblem rank (tanpa pil/teks); diam supaya scroll ringan, kecuali Dragon Emperor (jarang)
         // emblem + level menyatu dalam satu bingkai rank v3; diam supaya scroll ringan, kecuali Dragon Emperor (jarang)
         val ci = (if (lbIdx < RankTier.ALL.size) lbIdx else tier).coerceIn(0, RankTier.ALL.size - 1)

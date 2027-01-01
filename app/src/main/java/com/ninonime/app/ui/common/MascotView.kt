@@ -59,6 +59,7 @@ private fun Mascot.art(): Int = when (this) {
     Mascot.COIN -> R.drawable.maskot_coin
     Mascot.TROPHY -> R.drawable.maskot_trophy
     Mascot.CHEER -> R.drawable.maskot_cheer
+    Mascot.POINT -> R.drawable.maskot_point
 }
 
 @Composable

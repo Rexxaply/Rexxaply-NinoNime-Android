@@ -4,7 +4,7 @@ package com.ninonime.app.data
 enum class Mascot(val file: String) {
     WAVE("maskot_wave"), SLEEPY("maskot_sleepy"), READ("maskot_read"), MUSIC("maskot_music"), POPCORN("maskot_popcorn"), PARTY("maskot_party"), SEARCH("maskot_search"),
     EMPTY("maskot_empty"), OFFLINE("maskot_offline"), FIX("maskot_fix"), CONFUSED("maskot_confused"), PHONE("maskot_phone"), LOVE("maskot_love"), BIRTHDAY("maskot_birthday"),
-    COIN("maskot_coin"), TROPHY("maskot_trophy"), CHEER("maskot_cheer"),
+    COIN("maskot_coin"), TROPHY("maskot_trophy"), CHEER("maskot_cheer"), POINT("maskot_point"),
 }
 
 /** Pose mana untuk keadaan apa (murni, uji `MascotPickTest`). */

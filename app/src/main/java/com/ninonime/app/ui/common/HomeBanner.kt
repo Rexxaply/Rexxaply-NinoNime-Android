@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -55,7 +54,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -225,7 +223,7 @@ private fun BoxScope.TallBanner(items: List<BannerItem>, action: String, entry: 
                     alpha = (s * 1.5f).coerceAtMost(1f)
                 })
             }
-            // menggelapkan bilah status, logo, dan baris salam supaya terbaca di sampul terang
+            // menggelapkan bilah status dan logo supaya terbaca di sampul terang
             Box(Modifier.fillMaxWidth().height(190.dp).background(Brush.verticalGradient(0f to Color(0xB3000000), 0.6f to Color(0x8C000000), 1f to Color.Transparent)))
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.6f)
@@ -385,16 +383,15 @@ private fun BannerDots(n: Int, pager: PagerState, fill: (Int) -> Float, modifier
         }
     }
 
-/** Salam satu baris di bawah logo Beranda, "Selamat Siang, Nama", dengan maskot yang posenya mengikuti jam. */
+/** Salam di atas kutipan Beranda, "Selamat Siang, Nama", dengan maskot yang posenya mengikuti jam. */
 @Composable
-fun GreetingLine(greeting: String, name: String) = Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+fun GreetingLine(greeting: String, name: String, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     val pose = com.ninonime.app.data.MascotPick.greet(hour)
-    androidx.compose.runtime.key(pose) { MascotLive(pose, 42.dp, Modifier.padding(end = 8.dp)) }
+    androidx.compose.runtime.key(pose) { MascotLive(pose, 50.dp, Modifier.padding(end = 10.dp)) }
     Text(
-    buildAnnotatedString { append(greeting); if (name.isNotEmpty()) { append(", "); withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.Bold)) { append(name) } }; if (greeting.startsWith("Belum")) append("?") },
-    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-    style = TextStyle(shadow = Shadow(Color(0xCC000000), blurRadius = 8f)),
+        buildAnnotatedString { append(greeting); if (name.isNotEmpty()) { append(", "); withStyle(SpanStyle(color = Nn.Gold)) { append(name) } }; if (greeting.startsWith("Belum")) append("?") },
+        color = Nn.Tx, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
     )
 }
 

@@ -21,15 +21,24 @@ object PcLogin {
     sealed interface Scan { data class Found(val code: String) : Scan; data object Cancelled : Scan; data object NotOurs : Scan; data object Unavailable : Scan }
 
     /** Pemindai bawaan Google Play services: tanpa izin kamera di aplikasi, gambarnya tidak pernah sampai ke NinoNime. */
-    suspend fun scan(activity: Context): Scan = suspendCancellableCoroutine { c ->
-        fun done(r: Scan) { if (c.isActive) c.resume(r) }
+    suspend fun scan(activity: Context): Scan = when (val r = read(activity)) {
+        is Read.Text -> PcLoginCode.parse(r.text)?.let { Scan.Found(it) } ?: Scan.NotOurs
+        Read.Cancelled -> Scan.Cancelled
+        Read.Unavailable -> Scan.Unavailable
+    }
+
+    sealed interface Read { data class Text(val text: String) : Read; data object Cancelled : Read; data object Unavailable : Read }
+
+    /** Isi kode QR apa pun yang dipindai. */
+    suspend fun read(activity: Context): Read = suspendCancellableCoroutine { c ->
+        fun done(r: Read) { if (c.isActive) c.resume(r) }
         try {
             val opt = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
             GmsBarcodeScanning.getClient(activity, opt).startScan()
-                .addOnSuccessListener { b -> done(PcLoginCode.parse(b.rawValue.orEmpty())?.let { Scan.Found(it) } ?: Scan.NotOurs) }
-                .addOnCanceledListener { done(Scan.Cancelled) }
-                .addOnFailureListener { done(Scan.Unavailable) }
-        } catch (e: Exception) { done(Scan.Unavailable) }
+                .addOnSuccessListener { b -> done(Read.Text(b.rawValue.orEmpty())) }
+                .addOnCanceledListener { done(Read.Cancelled) }
+                .addOnFailureListener { done(Read.Unavailable) }
+        } catch (e: Exception) { done(Read.Unavailable) }
     }
 
     /** Nama PC yang meminta masuk. */

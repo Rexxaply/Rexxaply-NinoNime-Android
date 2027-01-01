@@ -174,6 +174,7 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 17. `nn-gaya-nama.sql` gaya nama: kolom `nn_profiles.name_look` dan fungsi `nn_name_look_get`, `nn_name_look_set`, `nn_name_looks`. Berdiri sendiri. Sudah dijalankan 1 Januari 2027, termasuk 20 huruf dan warna bebas (2 sampai 5 warna).
 
 18. `nn-ulang-tahun.sql` hadiah ulang tahun karakter: fungsi `nn_birthday_gift` (20 koin, paling banyak sekali dalam 7 hari). Sesudah `nn-profil.sql`. Dijalankan 1 Januari 2027.
+19. `nn-paket-2.sql` lencana tester awal (`nn_testers`, batasnya 1 Januari 2027), rekap bulan lalu (`nn_recap_month`), banding rekap (`nn_recap_vs`), dan peta jalan (tabel `nn_roadmap` dan `nn_roadmap_votes`). Sesudah `nn-recap-sync.sql` dan `nn-profile-page.sql`. Belum dijalankan.
 
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 

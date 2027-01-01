@@ -76,6 +76,8 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
             KpRow("user", Nn.Gold, "Akun", "Email · password · masuk di PC · konten 18+") { AkunStore.page = "akun" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+            KpRow("grid", Nn.Gold, "Kartu QR", "Kartu namamu, dan pindai kartu teman") { AkunStore.page = "qr" }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("star", Nn.Gold, "Store", "Bundle · dekorasi profil · bingkai · ${com.ninonime.app.data.Wallet.coins} koin", tag = if (com.ninonime.app.data.ShopNews.hasNew) "NEW" else null) { AkunStore.page = "store" }
         }
         if (Account.isAdmin) {
@@ -118,6 +120,8 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             KpRow("info", Nn.Gold, "Tentang aplikasi",
                 Updater.latest?.let { "Pembaruan ${it.version} tersedia · kamu memakai ${BuildConfig.VERSION_NAME}" } ?: "Versi ${BuildConfig.VERSION_NAME} · periksa pembaruan",
                 badge = Updater.latest != null) { AkunStore.page = "about" }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+            KpRow("sparkle", Nn.Gold, "Peta jalan", "Fitur yang akan datang, dan dukung yang kamu mau") { AkunStore.page = "road" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("shield", Nn.Gold, "Kebijakan privasi", "") { AkunStore.page = "privacy" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))

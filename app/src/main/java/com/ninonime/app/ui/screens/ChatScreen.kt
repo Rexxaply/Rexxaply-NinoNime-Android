@@ -77,6 +77,10 @@ import com.ninonime.app.data.Chat
 import com.ninonime.app.data.ChatFlow
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.ChatPresence
+import com.ninonime.app.ui.common.lookOf
+import com.ninonime.app.ui.common.NameText
+import com.ninonime.app.ui.common.EnterHost
+import com.ninonime.app.data.Enters
 import com.ninonime.app.data.ChatToken
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.DayItem
@@ -253,6 +257,12 @@ fun ChatScreen(onBack: () -> Unit) {
         ChatPresence.setTyping(false); typingSent = false
     }
     DisposableEffect(Unit) { onDispose { ChatPresence.setTyping(false) } }
+    // efek masuk: kabari yang sedang di chat, dan tampilkan yang baru masuk selama layar ini terbuka
+    LaunchedEffect(Unit) {
+        if (Social.myAvatar.isEmpty()) runCatching { Social.refreshMyAvatar() }
+        Enters.enter(Account.displayName, Social.myAvatar); com.ninonime.app.data.Testers.load()
+    }
+    DisposableEffect(Unit) { onDispose { Enters.leave() } }
     // jumlah online realtime: sesi presence dijalankan di level aplikasi (App di MainActivity); layar ini hanya menampilkan Chat.online
 
     // gulir ke atas → muat pesan lama (daftar terbalik: ujung atas = indeks terakhir)
@@ -398,6 +408,10 @@ fun ChatScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+            }
+
+            EnterHost(Enters.line, still, Enters::shown, Modifier.align(Alignment.TopCenter).padding(horizontal = 14.dp, vertical = 12.dp), { Avatar(it.name, it.avatar, 36) }) { e ->
+                NameText(e.name, lookOf("user", e.key, Enters.own(e)), 16f, Color.White)
             }
 
             // tombol turun ke bawah (muncul saat menggulir ke atas), dengan jumlah pesan baru

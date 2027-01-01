@@ -45,10 +45,12 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ninonime.app.data.Equipped
 import com.ninonime.app.data.LevelInfo
+import com.ninonime.app.data.Testers
 import com.ninonime.app.data.Wallet
 import com.ninonime.app.ui.common.NameText
 import com.ninonime.app.ui.common.NnMenu
 import com.ninonime.app.ui.common.NnToast
+import com.ninonime.app.ui.common.TesterPill
 import com.ninonime.app.ui.common.lookOf
 import com.ninonime.app.ui.screens.BannerVideoGate
 import com.ninonime.app.ui.screens.CosmeticAvatar
@@ -111,10 +113,12 @@ internal fun Identity(name: String, username: String, verified: Boolean, role: S
                     RankPill(lv.rank, lv.color, own = mine, animate = animated, height = 34.dp, emblem = false)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (username.isNotBlank()) Text("@$username", Modifier.weight(1f, fill = false), color = k.soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (mine) UidChip()
-                if (role == "developer" || role == "moderator") Chip(if (role == "developer") "DEV" else "MOD", color = k.tint)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val mid = Modifier.align(Alignment.CenterVertically)
+                if (username.isNotBlank()) Text("@$username", mid, color = k.soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (mine) Box(mid) { UidChip() }
+                if (role == "developer" || role == "moderator") Box(mid) { Chip(if (role == "developer") "DEV" else "MOD", color = k.tint) }
+                if (Testers.has(username)) TesterPill(mid, big = true)
             }
         }
         if (bio.isNotBlank()) Text(bio.trim(), color = k.text, fontSize = 14.5.sp, lineHeight = 21.sp, maxLines = bioLines, overflow = TextOverflow.Ellipsis)
@@ -130,14 +134,16 @@ private fun UidChip() {
     code?.let { c -> Chip("UID $c", { clip.setText(AnnotatedString(c)); NnToast.show("UID disalin") }) }
 }
 
-/** Titik tiga di pojok banner: bagikan, dan ubah profil bila milik sendiri. */
+/** Titik tiga di pojok banner: bagikan, kartu QR, bandingkan rekap ([onCompare] null = riwayatnya disembunyikan), dan ubah profil bila milik sendiri. */
 @Composable
-internal fun MoreButton(mine: Boolean, onEdit: () -> Unit, onShare: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MoreButton(mine: Boolean, onEdit: () -> Unit, onShare: () -> Unit, onQr: () -> Unit, onCompare: (() -> Unit)?, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         BannerButton("Menu profil", onClick = { open = true }) { Ic("dots", Color.White, 21.dp) }
         NnMenu(open, { open = false }) {
             MenuLine("Share", { ShareIcon(Nn.Soft) }) { open = false; onShare() }
+            MenuLine("Kartu QR", { Ic("grid", Nn.Soft) }) { open = false; onQr() }
+            if (onCompare != null) MenuLine("Bandingkan rekap", { Ic("layers", Nn.Soft) }) { open = false; onCompare() }
             if (mine) MenuLine("Edit Profile", { Ic("pen", Nn.Soft) }) { open = false; onEdit() }
         }
     }

@@ -57,14 +57,26 @@ object ChatPresence {
     /** Id sesi aplikasi ini: yang mengetik di perangkat lain milik akun yang sama tetap terlihat, hanya diri sendiri yang disembunyikan. */
     private val sid: String = UUID.randomUUID().toString().take(12)
 
-    private fun trackMsg(ref: Int) = PresenceBook.track(TOPIC, ref.toString(), java.time.Instant.now().toString(), typing, myName, myAvatar, sid)
+    private fun trackMsg(ref: Int) = PresenceBook.track(TOPIC, ref.toString(), java.time.Instant.now().toString(), typing, myName, myAvatar, sid, coming?.fx?.id.orEmpty())
+
+    /** Belum sempat terkirim karena soketnya belum tersambung. */
+    @Volatile private var coming: Entrance? = null
+
+    /** Kabari yang sedang di chat bahwa kamu baru masuk, beserta efeknya. Ikut pada satu kabar presence saja. */
+    fun enter(e: Entrance) {
+        coming = e; myName = e.name; myAvatar = e.avatar
+        live?.let { (ws, ref) -> if (ready) send(ws, ref) }
+    }
+
+    @Volatile private var ready = false
+    private fun send(ws: WebSocket, ref: AtomicInteger) { if (ws.send(trackMsg(ref.incrementAndGet()))) coming = null }
 
     /** Kabari pengguna lain bahwa kamu sedang/berhenti mengetik (hanya bila sudah masuk). Dikirim sebagai pembaruan presence (kecil). */
     fun setTyping(on: Boolean, name: String = "", avatar: String = "") {
         if (on && Supa.session == null) return
         if (typing == on && (!on || (myName == name && myAvatar == avatar))) return
         typing = on; if (on) { myName = name; myAvatar = avatar }
-        live?.let { (ws, ref) -> ws.send(trackMsg(ref.incrementAndGet())) }
+        live?.let { (ws, ref) -> send(ws, ref) }
     }
 
     /** Tahan presence selama dipanggil; selesai hanya karena dibatalkan. */
@@ -98,9 +110,9 @@ object ChatPresence {
                 when (val ev = book.handle(text)) {
                     PresenceBook.Ev.Joined -> {
                         joined.set(true)
-                        webSocket.send(trackMsg(refN.incrementAndGet()))
+                        ready = true; send(webSocket, refN)
                     }
-                    is PresenceBook.Ev.Count -> { Chat.setOnlineLive(ev.n.coerceAtLeast(1)); Chat.updateTypers(book.typers(sid)) }      // diri sendiri sudah pasti hadir
+                    is PresenceBook.Ev.Count -> { Chat.setOnlineLive(ev.n.coerceAtLeast(1)); Chat.updateTypers(book.typers(sid)); Enters.arrive(book.arrivals(sid)) }      // diri sendiri sudah pasti hadir
                     is PresenceBook.Ev.Beat -> lastAck.set(ev.ref)
                     PresenceBook.Ev.Dead -> { webSocket.cancel(); closed.complete(Unit) }
                     PresenceBook.Ev.None -> {}
@@ -123,7 +135,7 @@ object ChatPresence {
         try {
             closed.await()
         } finally {
-            beat.cancel(); live = null
+            beat.cancel(); live = null; ready = false
             // keluar dengan rapi walau dibatalkan (layar ditutup / aplikasi ke latar): kabari server lalu tutup soket
             withContext(NonCancellable) {
                 if (joined.get()) {

@@ -34,7 +34,11 @@ class PresenceBook(private val joinRef: String = "1") {
     private val info = HashMap<String, HashMap<String, Typer?>>()
     val count get() = refs.size
 
-    fun reset() { refs.clear(); info.clear() }
+    private val came = ArrayList<Entrance>()
+    /** Yang baru membuka chat sejak terakhir ditanya, selain sesi ini. */
+    fun arrivals(selfSid: String): List<Entrance> = came.filter { it.sid != selfSid }.also { came.clear() }
+
+    fun reset() { refs.clear(); info.clear(); came.clear() }
 
     /** Yang sedang mengetik selain diri sendiri ([self]), urut kunci supaya tetap. */
     fun typers(selfSid: String): List<Typer> =
@@ -56,7 +60,7 @@ class PresenceBook(private val joinRef: String = "1") {
                 Ev.Count(count)
             }
             "presence_diff" -> {
-                (payload?.get("joins") as? JsonObject)?.forEach { (k, v) -> addMetas(k, v) }
+                (payload?.get("joins") as? JsonObject)?.forEach { (k, v) -> addMetas(k, v); greet(k, v) }
                 (payload?.get("leaves") as? JsonObject)?.forEach { (k, v) -> removeMetas(k, v) }
                 Ev.Count(count)
             }
@@ -83,6 +87,15 @@ class PresenceBook(private val joinRef: String = "1") {
         }
     }
 
+    /** Hanya dari perubahan, bukan dari daftar hadir saat baru tersambung: yang sudah lama di sana tidak "masuk" lagi. */
+    private fun greet(key: String, v: Any?) {
+        for (x in ((v as? JsonObject)?.get("metas") as? JsonArray).orEmpty()) {
+            val o = x as? JsonObject ?: continue
+            fun t(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (t("enter").isNotEmpty() && came.size < 20) came += Entrance(key, t("name").take(30), t("avatar"), EnterFx.of(t("enter")), t("sid"))
+        }
+    }
+
     private fun removeMetas(key: String, v: Any?) {
         val set = refs[key] ?: return
         val r = metaRefs(v)
@@ -106,11 +119,13 @@ class PresenceBook(private val joinRef: String = "1") {
             put("access_token", token)
         }, ref, ref)
 
-        fun track(topic: String, ref: String, onlineAt: String, typing: Boolean = false, name: String = "", avatar: String = "", sid: String = "") = msg(topic, "presence", buildJsonObject {
+        fun track(topic: String, ref: String, onlineAt: String, typing: Boolean = false, name: String = "", avatar: String = "", sid: String = "", enter: String = "") = msg(topic, "presence", buildJsonObject {
             put("type", "presence"); put("event", "track")
             put("payload", buildJsonObject {
                 put("online_at", onlineAt)
-                if (typing) { put("typing", true); put("sid", sid.take(40)); put("name", name.take(30)); if (avatar.length <= 300) put("avatar", avatar) }
+                if (enter.isNotEmpty()) put("enter", enter.take(20))
+                if (typing) put("typing", true)
+                if (typing || enter.isNotEmpty()) { put("sid", sid.take(40)); put("name", name.take(30)); if (avatar.length <= 300) put("avatar", avatar) }
             })
         }, ref)
 
