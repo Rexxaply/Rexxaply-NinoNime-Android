@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -341,16 +342,14 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             if (phone && cur.category != ContentCategory.MATURE) {
                                 val save = rememberSaveState(cur.id)
                                 val batchOn = { batch = !batch; sel = emptySet() }
-                                val six = manga.rel != null && listable
                                 InfoActionRow(
                                     listOfNotNull(
-                                        InfoAction(if (batch) "Batal" else if (six) "Unduh" else "Unduh batch", on = batch, enabled = total > 0 || batch, draw = { BatchIcon(batch) }, onClick = batchOn),
+                                        InfoAction(if (batch) "Batal pilih" else "Unduh batch", on = batch, enabled = total > 0 || batch, draw = { BatchIcon(batch) }, onClick = batchOn),
                                         saveAction(save, cur),
                                         if (listable) InfoAction("Koleksi", "layers", listed) { listing = true } else null,
                                         // lonceng hanya untuk Anime/Donghua; Drama tidak punya pengecek episode
                                         if (com.ninonime.app.data.notifyAllowed(cur.category)) InfoAction(if (save.st.notify) "Notif aktif" else "Beri tahu", "bell", save.st.notify, fx = com.ninonime.app.ui.common.ReactKind.BELL) { save.toggleBell(cur) } else null,
                                         if (manga.rel != null) mangaAction(manga) else null,
-                                        shareAction(if (full) com.ninonime.app.data.TitleShare.of(cur) else null, cur.title, cur.cover),
                                     ),
                                     Modifier.anIn(280, intro),
                                 )
@@ -443,7 +442,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                 if (askBatch) BatchDialog(cur, sel.sorted().map { it to (epMap[it]?.key.orEmpty()) }, { askBatch = false }) { askBatch = false; batch = false; sel = emptySet() }
             }
         }
-        TopBar(a?.title.orEmpty(), barA, onBack)
+        TopBar(a?.title.orEmpty(), barA, onBack) { a?.takeIf { it.category != ContentCategory.MATURE }?.let { ShareTool(if (full) com.ninonime.app.data.TitleShare.of(it) else null, it.title, it.cover, barA) } }
     }
     }
 }
@@ -586,21 +585,35 @@ internal fun ErrorBox(msg: String, mascot: Boolean = true, onRetry: () -> Unit) 
 // ---------------------------------------------------------------------------------------------------------------------
 
 @Composable
-internal fun TopBar(title: String, barA: State<Float>, onBack: () -> Unit) {
+internal fun TopBar(title: String, barA: State<Float>, onBack: () -> Unit, tool: @Composable () -> Unit = {}) {
     val tone = com.ninonime.app.ui.common.LocalPageTone.current
-    Box(Modifier.fillMaxWidth().drawBehind { drawRect(tone.back.copy(alpha = .9f), alpha = barA.value); drawRect(Nn.Line, topLeft = Offset(0f, size.height - 1f), size = Size(size.width, 1f), alpha = barA.value) }) {
+    Box(Modifier.fillMaxWidth().drawBehind { drawRect(tone.back.copy(alpha = .97f), alpha = barA.value); drawRect(tone.line, topLeft = Offset(0f, size.height - 1f), size = Size(size.width, 1f), alpha = barA.value) }) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(
-                Modifier.size(42.dp).drawBehind { drawRoundRect(Color(0x730B1018), cornerRadius = CornerRadius(14.dp.toPx()), alpha = 1f - barA.value) }
-                    .clip(RoundedCornerShape(14.dp)).clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) { Icon(NnIcons.get("back", 2f), "Kembali", tint = Nn.Tx, modifier = Modifier.size(22.dp)) }
+            BarTool("back", "Kembali", barA, onClick = onBack)
             Text(
                 title, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).graphicsLayer { alpha = barA.value; translationY = (1f - barA.value) * 6.dp.toPx() },
             )
+            tool()
         }
     }
+}
+
+/** Tombol di bilah atas: berlatar gelap selagi melayang di atas sampul, polos begitu bilahnya pekat. */
+@Composable
+private fun BarTool(icon: String, label: String, barA: State<Float>, busy: Boolean = false, onClick: () -> Unit) = Box(
+    Modifier.size(42.dp).drawBehind { drawRoundRect(Color(0x730B1018), cornerRadius = CornerRadius(14.dp.toPx()), alpha = 1f - barA.value) }
+        .clip(RoundedCornerShape(14.dp)).clickable(enabled = !busy, onClick = onClick),
+    contentAlignment = Alignment.Center,
+) {
+    if (busy) CircularProgressIndicator(Modifier.size(19.dp), color = Nn.Tx, strokeWidth = 2.dp) else Icon(NnIcons.get(icon, 2f), label, tint = Nn.Tx, modifier = Modifier.size(22.dp))
+}
+
+/** Bagikan di kanan atas; tetap ada di bilah judul saat halamannya digulir. [ref] null = infonya belum termuat. */
+@Composable
+internal fun ShareTool(ref: com.ninonime.app.data.TitleRef?, title: String, cover: String, barA: State<Float>) {
+    val (busy, go) = rememberShare(ref, title, cover)
+    BarTool("send", "Bagikan", barA, busy, go)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -625,7 +638,7 @@ private fun Synopsis(text: String, open: Boolean, modifier: Modifier = Modifier,
     val shape = RoundedCornerShape(18.dp)
     val body = text.ifBlank { "Belum ada sinopsis." }
     Column(
-        modifier.fillMaxWidth().clip(shape).background(com.ninonime.app.ui.common.LocalPageTone.current.card).border(1.dp, Nn.Line, shape).padding(horizontal = 16.dp, vertical = 14.dp).animateContentSize(),
+        modifier.fillMaxWidth().clip(shape).background(com.ninonime.app.ui.common.LocalPageTone.current.card).border(1.dp, com.ninonime.app.ui.common.LocalPageTone.current.line, shape).padding(horizontal = 16.dp, vertical = 14.dp).animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Sinopsis", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
@@ -639,9 +652,9 @@ private fun Synopsis(text: String, open: Boolean, modifier: Modifier = Modifier,
 
 @Composable
 private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(12.dp); val tone = com.ninonime.app.ui.common.LocalPageTone.current
     Box(
-        Modifier.size(38.dp).clip(shape).background(Color(0xFF121926)).border(1.dp, if (on) Nn.RedT.copy(alpha = 0.45f) else Color(0xFF232B3B), shape).clickable(onClick = onClick),
+        Modifier.size(38.dp).clip(shape).background(tone.card).border(1.dp, if (on) Nn.RedT.copy(alpha = 0.45f) else tone.line, shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(NnIcons.get(icon, 2f), label, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp)) }
 }
@@ -663,7 +676,7 @@ private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Lon
     val t = info?.title.orEmpty().takeIf { it.isNotEmpty() && !Regex("^episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(it) && !it.equals(label, true) }.orEmpty()
     val sub = listOf(t, airMs?.let { fmtDateMs(it) }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
     Row(
-        modifier.fillMaxWidth().clip(shape).background(com.ninonime.app.ui.common.LocalPageTone.current.card).border(1.dp, Nn.Line, shape).clickable(onClick = onPlay).padding(8.dp),
+        modifier.fillMaxWidth().clip(shape).background(com.ninonime.app.ui.common.LocalPageTone.current.card).border(1.dp, com.ninonime.app.ui.common.LocalPageTone.current.line, shape).clickable(onClick = onPlay).padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(118.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(11.dp)).background(Nn.S2)) {
@@ -707,7 +720,7 @@ private fun EpCell(a: Anime, n: Int, info: EpInfo?, fresh: Boolean, modifier: Mo
     val shape = RoundedCornerShape(12.dp)
     val label = epDisplayLabel(a.category, n, info, short = true)
     Box(
-        modifier.height(44.dp).clip(shape).background(com.ninonime.app.ui.common.LocalPageTone.current.card).border(1.dp, Nn.Line, shape).clickable(onClick = onPlay),
+        modifier.height(44.dp).clip(shape).background(com.ninonime.app.ui.common.LocalPageTone.current.card).border(1.dp, com.ninonime.app.ui.common.LocalPageTone.current.line, shape).clickable(onClick = onPlay),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)

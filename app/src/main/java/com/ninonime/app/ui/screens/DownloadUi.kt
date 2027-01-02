@@ -158,7 +158,7 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
 
     val ring = if (st == DlState.DONE) Nn.Ok else if (st == DlState.PAUSED) Nn.Gold else Nn.Red
     Box(
-        modifier.size(size).clip(CircleShape).background(Nn.S2).clickable {
+        modifier.size(size).clip(CircleShape).background(com.ninonime.app.ui.common.LocalPageTone.current.soft).clickable {
             when (st) {
                 DlState.IDLE -> begin()
                 DlState.WAIT -> job?.let { Downloads.cancel(it) }

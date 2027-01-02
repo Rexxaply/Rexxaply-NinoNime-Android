@@ -11,6 +11,9 @@ import com.ninonime.app.data.CoverTone
 
 /** Warna halaman Info yang sedang tampil (lihat [CoverTone]). Dipakai juga oleh PC (bersama.txt). */
 internal class PageTone(val back: Color, val card: Color, val glow: Color, val button: Color, val onButton: Color, val mark: Color) {
+    /** Kotak di atas kartu, dan garis tepinya; untuk warna NinoNime hampir sama dengan `Nn.S2` dan `Nn.Line`. */
+    val soft = lerp(card, Color.White, .045f)
+    val line = lerp(card, Color.White, .095f)
     /** Latar kepala halaman: sampul buram di baliknya meredup ke warna sampul, lalu menyatu dengan latar halaman. */
     val fade = Brush.verticalGradient(
         0f to back.copy(alpha = .62f), .35f to lerp(back, glow, .55f).copy(alpha = .70f), .58f to lerp(back, glow, .5f).copy(alpha = .80f),

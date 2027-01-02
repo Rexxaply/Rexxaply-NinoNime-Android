@@ -72,7 +72,7 @@ internal fun InfoActionRow(actions: List<InfoAction>, modifier: Modifier = Modif
                     else -> Icon(NnIcons.get(x.icon, 2f), null, Modifier.size(22.dp), if (x.on) Nn.RedT else Nn.Tx)
                 }
             }
-            Text(x.label, fontSize = if (actions.size > 5) 9.8.sp else 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = if (x.on) Nn.RedT else Nn.Soft, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(x.label, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = if (x.on) Nn.RedT else Nn.Soft, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     }
 }
@@ -149,9 +149,6 @@ internal fun rememberShare(ref: TitleRef?, title: String, cover: String): Pair<B
         }
     }
 }
-
-@Composable
-internal fun shareAction(ref: TitleRef?, title: String, cover: String): InfoAction { val (busy, go) = rememberShare(ref, title, cover); return InfoAction("Bagikan", "send", busy = busy, onClick = go) }
 
 private fun shareTitle(ctx: android.content.Context, text: String) {
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, text) }

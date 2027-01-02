@@ -127,7 +127,7 @@ internal fun SoonDetail(id: Int, from: String, onBack: () -> Unit) {
                 item(key = "facts") { SoonFacts(cur, Modifier.padding(horizontal = SIDE)) }
             }
         }
-        TopBar(s?.title.orEmpty(), barA, onBack)
+        TopBar(s?.title.orEmpty(), barA, onBack) { s?.let { ShareTool(TitleShare.of(it.toAnime()), it.title, it.cover, barA) } }
     }
 }
 
@@ -166,7 +166,7 @@ private fun SoonActions(s: SoonAnime, looking: Boolean, modifier: Modifier, onRe
                 if (!save.st.saved) scope.launch { try { save.st = Social.save(a) } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
             }
         }
-        val actions = listOfNotNull(saveAction(save, a), if (manga.rel != null) mangaAction(manga) else null, shareAction(TitleShare.of(a), s.title, s.cover))
+        val actions = listOfNotNull(saveAction(save, a), if (manga.rel != null) mangaAction(manga) else null)
         InfoActionRow(actions)
         PlainSynopsis(s.synopsis, open) { open = !open }
     }

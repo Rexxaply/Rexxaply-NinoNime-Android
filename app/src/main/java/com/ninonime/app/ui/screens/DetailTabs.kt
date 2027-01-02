@@ -109,6 +109,7 @@ import com.ninonime.app.data.StaffMember
 import com.ninonime.app.data.ThemeKind
 import com.ninonime.app.data.ThemeSong
 import com.ninonime.app.data.YouTubeAudio
+import com.ninonime.app.ui.common.LocalPageTone
 import com.ninonime.app.ui.player.ThemeAudio
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -162,7 +163,7 @@ fun DetailTabBar(selected: DetailTab, onSelect: (DetailTab) -> Unit, modifier: M
     }
 
     Box(modifier.fillMaxWidth()) {
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(Nn.Line))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(LocalPageTone.current.line))
         Box(Modifier.fillMaxWidth().onSizeChanged { viewW = it.width }.horizontalScroll(scroll)) {
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 tabs.forEachIndexed { i, t ->
@@ -184,7 +185,7 @@ fun DetailTabBar(selected: DetailTab, onSelect: (DetailTab) -> Unit, modifier: M
             }
             if (b != null) Box(
                 Modifier.align(Alignment.BottomStart).offset(x = iStart).width((iEnd - iStart).coerceAtLeast(0.dp)).height(3.dp)
-                    .clip(CircleShape).background(com.ninonime.app.ui.common.LocalPageTone.current.mark),
+                    .clip(CircleShape).background(LocalPageTone.current.mark),
             )
         }
     }
@@ -214,7 +215,7 @@ private fun AniRow(x: DetailExtras, busy: Boolean, onRefresh: () -> Unit, modifi
 @Composable
 private fun Portrait(url: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    Box(modifier.background(Nn.S2), contentAlignment = Alignment.Center) {
+    Box(modifier.background(LocalPageTone.current.soft), contentAlignment = Alignment.Center) {
         if (url.isEmpty()) Icon(NnIcons.get("user", 2f), null, tint = Nn.Mu.copy(alpha = 0.45f), modifier = Modifier.size(22.dp))
         else AsyncImage(
             model = ImageRequest.Builder(ctx).data(url).crossfade(true).size(180, 252).build(), contentDescription = null,
@@ -224,7 +225,8 @@ private fun Portrait(url: String, modifier: Modifier = Modifier) {
 }
 
 private val CardShape = RoundedCornerShape(14.dp)
-private fun Modifier.card() = this.fillMaxWidth().clip(CardShape).background(Nn.S1).border(BorderStroke(1.dp, Nn.Line), CardShape)
+@Composable
+private fun Modifier.card() = this.fillMaxWidth().clip(CardShape).background(LocalPageTone.current.card).border(BorderStroke(1.dp, LocalPageTone.current.line), CardShape)
 
 /** Galat teknis diberi awalan supaya jelas; pesan "tidak ditemukan" apa adanya. */
 private fun errText(e: String) = if (e.startsWith("HTTP") || e.startsWith("Network") || e.startsWith("Parse") || e.startsWith("Galat")) "Gagal memuat — $e" else e
@@ -272,7 +274,7 @@ fun LazyListScope.castItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
 @Composable
 private fun CastControls(x: DetailExtras, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.clip(CircleShape).background(Nn.S1).border(BorderStroke(1.dp, Nn.Line), CircleShape).padding(3.dp)) {
+        Row(Modifier.clip(CircleShape).background(LocalPageTone.current.card).border(BorderStroke(1.dp, LocalPageTone.current.line), CircleShape).padding(3.dp)) {
             Segment("Karakter (${x.chars.size})", x.mode == CastMode.CHARS) { x.mode = CastMode.CHARS }
             Segment("Staff (${x.staff.size})", x.mode == CastMode.STAFF) { x.mode = CastMode.STAFF }
         }
@@ -298,10 +300,10 @@ private fun LangMenu(x: DetailExtras) {
     Box {
         Text(
             "$shown ▾", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, softWrap = false,
-            modifier = Modifier.clip(CircleShape).background(Nn.S1).border(BorderStroke(1.dp, Nn.Line), CircleShape)
+            modifier = Modifier.clip(CircleShape).background(LocalPageTone.current.card).border(BorderStroke(1.dp, LocalPageTone.current.line), CircleShape)
                 .clickable(enabled = langs.size > 1) { open = true }.padding(horizontal = 13.dp, vertical = 9.dp),
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(Nn.S2)) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(LocalPageTone.current.soft)) {
             for (l in langs) DropdownMenuItem(
                 text = { Text(l, fontSize = 13.sp, color = if (l == shown) Nn.RedT else Nn.Tx) },
                 onClick = { x.lang = l; open = false },
@@ -325,7 +327,7 @@ private fun CharacterCard(c: CastCharacter, lang: String, modifier: Modifier = M
                 )
             }
         }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Nn.Line))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(LocalPageTone.current.line))
         Row(Modifier.weight(1f).fillMaxHeight().clickable(enabled = va != null) { if (va != null) go("person/v/${va.person.id}") }) {
             Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.End) {
                 if (va != null) {
@@ -419,7 +421,7 @@ private fun SkeletonList(kind: Skel, count: Int, modifier: Modifier = Modifier) 
             else -> repeat(count) { i ->
                 val wide = i % 2 == 0
                 when (kind) {
-                    Skel.SEASON -> Box(Modifier.fillMaxWidth().height(128.dp).clip(CardShape).background(Nn.S1).border(BorderStroke(1.dp, Nn.Line), CardShape)) {
+                    Skel.SEASON -> Box(Modifier.fillMaxWidth().height(128.dp).clip(CardShape).background(LocalPageTone.current.card).border(BorderStroke(1.dp, LocalPageTone.current.line), CardShape)) {
                         Box(Modifier.fillMaxSize().shimmer(phase))
                         Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.7f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.width(64.dp).height(20.dp).ph(CircleShape).background(Nn.Red.copy(alpha = 0.12f)))
@@ -526,7 +528,7 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
     val active = ThemeAudio.key == songKey
     val loadingNow = active && ThemeAudio.loading                   // menyiapkan sumber / buffering: audio belum berbunyi
     val shape = CardShape
-    val borderColor by animateColorAsState(if (active) Nn.Red.copy(alpha = if (loadingNow) 0.85f else 0.6f) else Nn.Line, tween(250), label = "border")
+    val borderColor by animateColorAsState(if (active) Nn.Red.copy(alpha = if (loadingNow) 0.85f else 0.6f) else LocalPageTone.current.line, tween(250), label = "border")
     val tint by animateColorAsState(if (loadingNow) Nn.Red.copy(alpha = 0.07f) else Color.Transparent, tween(250), label = "tint")
 
     // cover album dicari malas hanya untuk kartu yang tampil; gagal/tidak cocok → poster anime
@@ -548,12 +550,12 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
     }
 
     Column(
-        modifier.fillMaxWidth().clip(shape).background(Nn.S1).background(tint).border(BorderStroke(1.dp, borderColor), shape).padding(12.dp),
+        modifier.fillMaxWidth().clip(shape).background(LocalPageTone.current.card).background(tint).border(BorderStroke(1.dp, borderColor), shape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val coverShape = RoundedCornerShape(10.dp)
-            Box(Modifier.size(56.dp).clip(coverShape).background(Nn.S2)) {
+            Box(Modifier.size(56.dp).clip(coverShape).background(LocalPageTone.current.soft)) {
                 val url = meta?.cover?.takeIf { it.isNotEmpty() } ?: poster
                 if (url.isNotEmpty()) AsyncImage(
                     model = ImageRequest.Builder(ctx).data(url).crossfade(true).size(168, 168).build(), contentDescription = null,
@@ -576,7 +578,7 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
             }
             AnimatedVisibility(active && !loadingNow && ThemeAudio.playing, enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) { EqualizerBars(ThemeAudio.playing, ThemeAudio.tap, width = 44.dp, height = 32.dp) }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(if (active && !loadingNow) Nn.Red else Nn.S2)
+                Modifier.size(40.dp).clip(CircleShape).background(if (active && !loadingNow) Nn.Red else LocalPageTone.current.soft)
                     .clickable {
                         ThemeAudio.toggle(ctx, songKey,
                             // 1) lagu penuh dari YouTube (innerTube, dicari saat Play; tidak ada → sumber berikutnya)
@@ -661,7 +663,7 @@ private fun RelationCard(r: RelatedAnime, busy: Boolean, modifier: Modifier = Mo
     val main = r.relation.lowercase() in setOf("prequel", "sequel", "parent story")
     val shape = CardShape
     val img = r.banner.ifEmpty { r.cover }
-    Box(modifier.fillMaxWidth().height(128.dp).clip(shape).background(Nn.S1).border(BorderStroke(1.dp, Nn.Line), shape).clickable(onClick = onClick)) {
+    Box(modifier.fillMaxWidth().height(128.dp).clip(shape).background(LocalPageTone.current.card).border(BorderStroke(1.dp, LocalPageTone.current.line), shape).clickable(onClick = onClick)) {
         if (img.isNotEmpty()) AsyncImage(
             model = ImageRequest.Builder(ctx).data(img).crossfade(true).size(720, 256).build(), contentDescription = null,
             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
@@ -714,7 +716,7 @@ fun LazyListScope.coverItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
 private fun CoverCell(url: String, ratio: Float, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(12.dp)
-    Box(modifier.fillMaxWidth().aspectRatio(ratio).clip(shape).background(Nn.S2).border(BorderStroke(1.dp, Nn.Line), shape).clickable(onClick = onClick)) {
+    Box(modifier.fillMaxWidth().aspectRatio(ratio).clip(shape).background(LocalPageTone.current.soft).border(BorderStroke(1.dp, LocalPageTone.current.line), shape).clickable(onClick = onClick)) {
         AsyncImage(
             model = ImageRequest.Builder(ctx).data(url).crossfade(true).size(if (ratio > 1f) 960 else 360, if (ratio > 1f) 300 else 540).build(), contentDescription = "Sampul",
             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
