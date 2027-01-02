@@ -592,7 +592,7 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                 )
                 if (t.artist.isNotEmpty()) Text(t.artist, fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            AnimatedVisibility(active && !loadingNow && ThemeAudio.playing, enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) { EqualizerBars(ThemeAudio.playing, ThemeAudio.tap, width = 44.dp, height = 32.dp) }
+            AnimatedVisibility(active && !loadingNow && ThemeAudio.playing, enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) { EqualizerBars(ThemeAudio.playing, ThemeAudio.tap, width = 44.dp, height = 32.dp, color = LocalPageTone.current.mark) }
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(if (active && !loadingNow) Nn.Red else LocalPageTone.current.soft)
                     .clickable {

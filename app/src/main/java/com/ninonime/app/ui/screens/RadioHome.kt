@@ -113,7 +113,7 @@ internal fun RadioHomeSection() = Column(Modifier.padding(top = 26.dp)) {
                     if (RadioHost.loading) CircularProgressIndicator(Modifier.size(19.dp), color = tone.onButton, strokeWidth = 2.5.dp) else Icon(NnIcons.get("play", 2f), null, Modifier.size(19.dp), tone.onButton)
                     Text(if (RadioHost.loading) "Mencari lagu" else "Putar sekarang", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = tone.onButton)
                 } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).height(30.dp), Alignment.CenterStart) { if (RadioHost.playing) EqualizerBars(true, RadioHost.tap, width = 58.dp, height = 28.dp) }
+                    Box(Modifier.weight(1f).height(30.dp), Alignment.CenterStart) { if (RadioHost.playing) EqualizerBars(true, RadioHost.tap, width = 58.dp, height = 28.dp, color = tone.mark) }
                     val liked = Radio.liked(s)
                     HomeTool(if (liked) "heartF" else "heart", if (liked) "Batal suka" else "Suka lagu ini", if (liked) Nn.RedT else Nn.Tx) { Radio.toggleLike(s) }
                     RadioPlay(54.dp, tone.button, tone.onButton) { RadioHost.toggle(ctx, first) }

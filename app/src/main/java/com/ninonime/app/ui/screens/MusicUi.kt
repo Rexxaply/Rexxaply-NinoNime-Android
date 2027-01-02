@@ -126,7 +126,7 @@ private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp,
 @Composable
 internal fun EqualizerBars(
     active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier,
-    width: androidx.compose.ui.unit.Dp = 54.dp, height: androidx.compose.ui.unit.Dp = 38.dp,
+    width: androidx.compose.ui.unit.Dp = 54.dp, height: androidx.compose.ui.unit.Dp = 38.dp, color: Color? = null,
 ) {
     var frame by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { frame = it } }
@@ -161,7 +161,9 @@ internal fun EqualizerBars(
             val h = size.height * (0.10f + 0.90f * v).coerceIn(0.10f, 1f)
             val x = i * (bw + gap); val y = (size.height - h) / 2
             // bar yang tinggi menyala keemasan (tanpa outline/cahaya di belakang)
-            val hot = androidx.compose.ui.graphics.lerp(tint, k.tint, (v * v).coerceIn(0f, 1f))
+            // [color] diisi (radio, lagu di halaman Info): batang rendah redup, yang tinggi menyala lebih terang, semuanya dari warna itu
+            val hot = if (color != null) androidx.compose.ui.graphics.lerp(color.copy(alpha = .5f), androidx.compose.ui.graphics.lerp(color, Color.White, .3f), v)
+                else androidx.compose.ui.graphics.lerp(tint, k.tint, (v * v).coerceIn(0f, 1f))
             drawRoundRect(hot, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2))
         }
     }

@@ -224,7 +224,7 @@ private fun Times(s: RadioSong?) {
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         // kedua waktunya selebar sama dan angkanya berlebar tetap, jadi spektrum di tengah tidak ikut bergeser tiap detik
         Text(if (dur > 0) mmss(shown) else "", Modifier.weight(1f), fontSize = 11.5.sp, color = Nn.Soft, style = TIME)
-        Box(Modifier.size(44.dp, 24.dp), Alignment.Center) { if (RadioHost.playing) EqualizerBars(true, RadioHost.tap, width = 44.dp, height = 24.dp) }
+        Box(Modifier.size(44.dp, 24.dp), Alignment.Center) { if (RadioHost.playing) EqualizerBars(true, RadioHost.tap, width = 44.dp, height = 24.dp, color = LocalPageTone.current.mark) }
         Text(if (dur > 0) mmss(dur) else "", Modifier.weight(1f), fontSize = 11.5.sp, color = Nn.Soft, textAlign = TextAlign.End, style = TIME)
     }
 }

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -77,7 +76,6 @@ fun HomeScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { com.ninonime.app.ui.komik.SwitchModeButton(toRead = true); ChatButton(); NotifBell() }
         }
     }
-    val barPx = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(LocalDensity.current)
     // daftar lazy: hanya bagian yang dekat layar yang dibuat & digambar (lihat homeSections)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = st, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp)) {
@@ -92,10 +90,7 @@ fun HomeScreen() {
                     QuoteLine(ANIME_QUOTES, AnimeQuoteState.index, Modifier.padding(top = 8.dp)) { AnimeQuoteState.index = it }
                 }
             }
-            homeSections(onFold = {
-                val i = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "season" }?.index
-                if (i != null) st.animateScrollToItem(i, -barPx)
-            })
+            homeSections(shift = { st.dispatchRawDelta(it) })
             item(key = "discuss", contentType = "discuss") { DiscussHomeSection() }
         }
         StatusBarShade(shade, Modifier.align(Alignment.TopCenter))
