@@ -1,5 +1,7 @@
 package com.ninonime.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -58,17 +61,20 @@ import com.ninonime.app.data.Radio
 import com.ninonime.app.data.RadioSong
 import com.ninonime.app.data.RadioStation
 import com.ninonime.app.data.TitleFind
+import com.ninonime.app.data.YouTubeAudio
 import com.ninonime.app.data.komik.KomikRoute
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalOpenTab
 import com.ninonime.app.ui.common.LocalPageTone
+import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.player.RadioHost
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val SLEEPS = listOf(0 to "Tidak dipasang", 15 to "15 menit", 30 to "30 menit", 60 to "1 jam")
 private fun RadioSong.asAnime() = Anime(id = -ani.coerceAtLeast(1), title = anime, cover = cover)
@@ -122,7 +128,7 @@ internal fun RadioScreen(onBack: () -> Unit) {
     var timer by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalPageTone provides tone) {
         Box(Modifier.fillMaxSize().background(tone.back)) {
-            Crossfade(a, animationSpec = tween(900), label = "latar") { if (it != null) Backdrop(it, Modifier.fillMaxWidth().height(520.dp)) }
+            Crossfade(a, animationSpec = tween(900), label = "latar") { if (it != null) Backdrop(it, Modifier.fillMaxWidth().height(520.dp).clipToBounds()) }      // blurnya melebar melewati kotaknya; tanpa potongan ini tampak garis di bawah
             Box(Modifier.fillMaxWidth().height(520.dp).background(tone.fade))
             Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
@@ -182,6 +188,32 @@ private fun NowPlaying(s: RadioSong?, first: RadioStation) {
         RadioPlay(66.dp, tone.button, tone.onButton) { RadioHost.toggle(ctx, first) }
         Tool("skipN", "Lagu berikutnya", false, enabled = s != null) { RadioHost.next() }
         OpenAnimeTool(s)
+    }
+    if (s != null) FullSong(s)
+}
+
+/** Versi penuh lagunya dibuka di YouTube Music (atau browser bila aplikasinya tidak ada); radionya dijeda. Radio sendiri hanya punya versi TV. */
+@Composable
+private fun FullSong(s: RadioSong) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val tone = LocalPageTone.current
+    var busy by remember { mutableStateOf(false) }
+    Row(
+        Modifier.padding(top = 14.dp).heightIn(min = 40.dp).clip(CircleShape).background(tone.card).border(1.dp, tone.line, CircleShape).clickable(enabled = !busy) {
+            scope.launch {
+                busy = true
+                try {
+                    // tanpa nama penyanyi, lagu berjudul sama mudah tertukar: pencariannya saja yang dibuka
+                    val id = if (s.artist.isEmpty()) null else withTimeoutOrNull(6_000) { YouTubeAudio.video(s.title, s.artist, 0) }
+                    val url = if (id != null) "https://music.youtube.com/watch?v=$id" else "https://music.youtube.com/search?q=" + Uri.encode("${s.title} ${s.artist.ifEmpty { s.anime }}")
+                    RadioHost.pause()
+                    if (runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) NnToast.show("YouTube Music belum bisa dibuka di HP ini.")
+                } finally { busy = false }
+            }
+        }.padding(horizontal = 16.dp, vertical = 9.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Nn.Tx, strokeWidth = 2.dp) else Icon(NnIcons.get("play", 2f), null, Modifier.size(16.dp), Nn.Tx)
+        Text("Versi penuh di YouTube Music", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1)
     }
 }
 

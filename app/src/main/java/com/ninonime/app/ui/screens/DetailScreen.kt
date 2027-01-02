@@ -313,6 +313,10 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     }
                     Unit
                 }
+                // di luar daftar: di dalamnya keadaan ini hilang tiap kali tombolnya digulir keluar, lalu animasi hatinya terputar lagi
+                val saveHere = if (com.ninonime.app.ui.cover.phoneLayout() && cur.category != ContentCategory.MATURE) rememberSaveState(cur.id) else null
+                val shownAt = remember(tab, extras.castState, extras.mode, extras.themesState, extras.relState, extras.picsState) { android.os.SystemClock.uptimeMillis() }
+                androidx.compose.runtime.CompositionLocalProvider(LocalShownAt provides shownAt) {
                 LazyColumn(
                     state = list, modifier = Modifier.fillMaxSize().imePadding(),      // menyusut saat keyboard muncul (kolom balas tetap terlihat)
                     contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -340,7 +344,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             val listable = full && com.ninonime.app.data.AnimeLists.fits(cur); val listed = rememberListed(cur); var listing by remember(id) { mutableStateOf(false) }
                             if (listing) ListPickSheet(cur) { listing = false }
                             if (phone && cur.category != ContentCategory.MATURE) {
-                                val save = rememberSaveState(cur.id)
+                                val save = saveHere ?: rememberSaveState(cur.id)
                                 val batchOn = { batch = !batch; sel = emptySet() }
                                 InfoActionRow(
                                     listOfNotNull(
@@ -428,6 +432,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     // 18+: tanpa Komentar publik / Diskusi
                     if (cur.category != ContentCategory.MATURE) item(key = "comments") { CommentSection(cur, total, Modifier.padding(horizontal = SIDE), startRoom = jump ?: 0) }
                     item(key = "related") { RelatedSection(related) { open(it, "rel") } }
+                }
                 }
                 if (batch) {
                     val pickable = (if (isDrama) dramaCodes else (1..total).toList()).filter { !skipOf(it) }

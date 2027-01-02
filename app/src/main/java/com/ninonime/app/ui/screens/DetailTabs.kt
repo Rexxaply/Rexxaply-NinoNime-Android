@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.State
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -242,9 +243,24 @@ private fun StatusBox(text: String, retry: Boolean, onRefresh: () -> Unit) {
     }
 }
 
-/** Skeleton shimmer satu item (semua kartu berbagi satu animasi); hilang dengan fade halus; kartu asli masuk dengan fade 280 ms (animateItem). */
+/** Waktu isi tab terakhir berganti ([android.os.SystemClock.uptimeMillis]); kartu yang dipasang sesaat sesudahnya muncul halus lewat [appear]. */
+internal val LocalShownAt = androidx.compose.runtime.compositionLocalOf { 0L }
+
+/**
+ * Muncul halus saat isi tab baru tampil, tidak saat kartunya sekadar digulir kembali. Jangan diganti `animateItem`: di dalam
+ * `SharedTransitionLayout` posisi yang memakainya bisa meleset saat digulir naik, sehingga kartu menimpa judul di bawahnya.
+ */
+@Composable
+private fun Modifier.appear(): Modifier {
+    val at = LocalShownAt.current
+    val a = remember { androidx.compose.animation.core.Animatable(if (android.os.SystemClock.uptimeMillis() - at < 400) 0f else 1f) }
+    LaunchedEffect(Unit) { if (a.value < 1f) a.animateTo(1f, tween(280)) }
+    return this.graphicsLayer { alpha = a.value }
+}
+
+/** Skeleton shimmer satu item (semua kartu berbagi satu animasi); kartu asli masuk dengan [appear]. */
 private fun LazyListScope.skeleton(prefix: String, kind: Skel, count: Int, side: Dp) {
-    item(key = prefix) { SkeletonList(kind, count, Modifier.padding(horizontal = side).animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = tween(200))) }
+    item(key = prefix) { SkeletonList(kind, count, Modifier.padding(horizontal = side)) }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -262,10 +278,10 @@ fun LazyListScope.castItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
                 if (x.chars.isEmpty()) item(key = "x_none") { StatusBox("Belum ada data karakter di AniList.", false, onRefresh) }
                 val langs = AnimeExtrasLogic.languages(x.chars)
                 val lang = if (x.lang in langs) x.lang else langs.firstOrNull() ?: x.lang
-                items(x.chars, key = { "x_c${it.id}" }) { c -> CharacterCard(c, lang, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) }
+                items(x.chars, key = { "x_c${it.id}" }) { c -> CharacterCard(c, lang, Modifier.padding(horizontal = side).appear()) }
             } else {
                 if (x.staff.isEmpty()) item(key = "x_none") { StatusBox("Belum ada data staff di AniList.", false, onRefresh) }
-                items(x.staff, key = { "x_s${it.person.id}" }) { s -> StaffCard(s, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) }
+                items(x.staff, key = { "x_s${it.person.id}" }) { s -> StaffCard(s, Modifier.padding(horizontal = side).appear()) }
             }
         }
     }
@@ -371,7 +387,7 @@ fun LazyListScope.soundtrackItems(x: DetailExtras, poster: String, side: Dp, onR
                         Text("${list.size} lagu", fontSize = 12.5.sp, color = Nn.Mu)
                     }
                 }
-                items(list, key = { "x_t${it.kind.name}${it.no}" }) { t -> ThemeCard(t, poster, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) }
+                items(list, key = { "x_t${it.kind.name}${it.no}" }) { t -> ThemeCard(t, poster, Modifier.padding(horizontal = side).appear()) }
             }
         }
     }
@@ -536,8 +552,8 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
     LaunchedEffect(songKey) { meta = AnimeExtras.themeMeta(t.title, t.artist) }
 
     // posisi & durasi: dibaca tiap 250 ms hanya saat diputar (sekali saat dijeda)
-    var pos by remember { mutableLongStateOf(0L) }
-    var dur by remember { mutableLongStateOf(0L) }
+    var pos by remember { mutableLongStateOf(if (active) ThemeAudio.positionMs() else 0L) }
+    var dur by remember { mutableLongStateOf(if (active) ThemeAudio.durationMs() else 0L) }
     var drag by remember { mutableFloatStateOf(-1f) }
     LaunchedEffect(active, ThemeAudio.playing, ThemeAudio.loading) {
         if (!active) { pos = 0L; dur = 0L; return@LaunchedEffect }
@@ -650,7 +666,7 @@ fun LazyListScope.seasonItems(x: DetailExtras, busyId: Int, side: Dp, onOpen: (R
         Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.relErr), true, onRefresh) }
         Load.OK -> {
             if (x.relations.isEmpty()) item(key = "x_none") { StatusBox("Tidak ada musim atau relasi anime lain di AniList.", false, onRefresh) }
-            items(x.relations, key = { "x_r${it.id}" }) { r -> RelationCard(r, r.id == busyId, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) { if (busyId == 0) onOpen(r) } }
+            items(x.relations, key = { "x_r${it.id}" }) { r -> RelationCard(r, r.id == busyId, Modifier.padding(horizontal = side).appear()) { if (busyId == 0) onOpen(r) } }
         }
     }
 }
@@ -701,9 +717,9 @@ fun LazyListScope.coverItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
         Load.OK -> {
             if (x.pics.isEmpty()) item(key = "x_none") { StatusBox("Belum ada gambar di AniList.", false, onRefresh) }
             // banner (lebar) satu per baris, poster 2 kolom
-            items(x.pics.filter { it.wide }, key = { "x_w${it.url}" }) { w -> CoverCell(w.url, 19f / 6f, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) { x.viewing = w.url } }
+            items(x.pics.filter { it.wide }, key = { "x_w${it.url}" }) { w -> CoverCell(w.url, 19f / 6f, Modifier.padding(horizontal = side).appear()) { x.viewing = w.url } }
             items(x.pics.filter { !it.wide }.chunked(2), key = { "x_p${it.first().url}" }) { row ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = side).appear(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (u in row) CoverCell(u.url, 2f / 3f, Modifier.weight(1f)) { x.viewing = u.url }
                     repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                 }

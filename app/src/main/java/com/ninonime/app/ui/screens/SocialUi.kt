@@ -137,34 +137,60 @@ private fun PillBtn(icon: String, label: String, on: Boolean, modifier: Modifier
 // Komentar: satu ruang untuk anime ("Anime") dan satu ruang per episode ("Eps N")
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** Isi satu ruang komentar yang terakhir dilihat, supaya tidak dimuat ulang dari kosong tiap kali bagiannya digulir keluar lalu kembali. */
+private class KeptComments(val items: List<Comment>, val more: Boolean, val counts: Map<Int, Int>, val threads: Map<Long, List<Comment>>, val opened: Set<Long>, val at: Long)
+private const val COMMENT_FRESH_MS = 60_000L
+private val keptComments = object : LinkedHashMap<String, KeptComments>(16, .75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, KeptComments>?) = size > 12
+}
+private fun commentKey(anime: Int, room: Int) = "${com.ninonime.app.data.Supa.session?.userId}:$anime:$room"
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 /** [roomCodes] = kode episode yang punya ruang komentar (DRAMA: kode season); null = nomor 1..[totalEps] seperti Anime/Donghua. Ruang 0 = ruang judul. */
 fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, startRoom: Int = 0, lockRoom: Boolean = false, roomCodes: List<Int>? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var room by remember(a.id) { mutableIntStateOf(startRoom.coerceIn(0, maxOf(totalEps, startRoom))) }
-    var items by remember(a.id) { mutableStateOf<List<Comment>>(emptyList()) }
-    var more by remember(a.id) { mutableStateOf(false) }
-    var loading by remember(a.id) { mutableStateOf(true) }
+    var room by androidx.compose.runtime.saveable.rememberSaveable(a.id, startRoom) { mutableIntStateOf(startRoom.coerceIn(0, maxOf(totalEps, startRoom))) }
+    val kept = remember(a.id, room) { keptComments[commentKey(a.id, room)] }
+    var items by remember(a.id) { mutableStateOf(kept?.items.orEmpty()) }
+    var more by remember(a.id) { mutableStateOf(kept?.more == true) }
+    var loading by remember(a.id) { mutableStateOf(kept == null) }
+    // ruang yang isinya sedang tampil di [items], dan kapan dimuat
+    var loaded by remember(a.id) { mutableIntStateOf(if (kept != null) room else -1) }
+    val loadedAt = remember(a.id) { longArrayOf(kept?.at ?: 0L) }
     var err by remember(a.id) { mutableStateOf<String?>(null) }
-    var counts by remember(a.id) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+    var counts by remember(a.id) { mutableStateOf<Map<Int, Int>>(kept?.counts.orEmpty()) }
     var kick by remember(a.id) { mutableIntStateOf(0) }
     // utas balasan ala Instagram: balasan yang sudah dimuat per komentar utama, dan utas yang sedang dibuka
-    var threads by remember(a.id, room) { mutableStateOf<Map<Long, List<Comment>>>(emptyMap()) }
-    var opened by remember(a.id, room) { mutableStateOf<Set<Long>>(emptySet()) }
+    var threads by remember(a.id, room) { mutableStateOf<Map<Long, List<Comment>>>(kept?.threads.orEmpty()) }
+    var opened by remember(a.id, room) { mutableStateOf<Set<Long>>(kept?.opened.orEmpty()) }
     // balasan di tempat: kolom tulis muncul tepat di bawah komentar yang dibalas
     var replying by remember(a.id, room) { mutableStateOf<Comment?>(null) }
     var viewing by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) { if (Social.myAvatar.isEmpty()) Social.refreshMyAvatar() }
     LaunchedEffect(a.id, room, kick) {
-        loading = true; err = null
+        err = null
+        if (kick == 0 && kept != null) {
+            if (loaded != room) { items = kept.items; more = kept.more; loaded = room; loadedAt[0] = kept.at }
+            loading = false
+            if (System.currentTimeMillis() - kept.at < COMMENT_FRESH_MS) return@LaunchedEffect
+        } else loading = true
         try {
-            val l = Social.comments(a.id, room); items = l; more = l.size >= 30
+            val l = Social.comments(a.id, room)
+            // isi yang diperbarui diam-diam: komentar lama yang sudah dimuat lewat "Muat komentar lama" tetap ada
+            val older = if (loaded == room && kick == 0 && l.isNotEmpty()) items.filter { it.id < l.last().id } else emptyList()
+            items = l + older; if (older.isEmpty()) more = l.size >= 30
+            loaded = room; loadedAt[0] = System.currentTimeMillis()
             counts = runCatching { Social.commentCounts(a.id) }.getOrDefault(counts)
-        } catch (e: Exception) { items = emptyList(); more = false; err = e.message ?: "Komentar belum bisa dimuat." }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { if (loaded != room || kick != 0) { items = emptyList(); more = false; loaded = -1; err = e.message ?: "Komentar belum bisa dimuat." } }
         loading = false
+    }
+    androidx.compose.runtime.DisposableEffect(a.id, room) {
+        val r = room; val key = commentKey(a.id, r)
+        onDispose { if (loaded == r && err == null) keptComments[key] = KeptComments(items, more, counts, threads, opened, loadedAt[0]) }
     }
 
     fun loadThread(root: Long, open: Boolean = true) {
