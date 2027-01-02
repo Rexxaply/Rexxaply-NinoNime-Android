@@ -241,8 +241,8 @@ object AnimeExtras {
         emptyList()
     }
 
-    private const val Q_CLIPS = "query(\$s:ResourceSite!,\$id:[Int!]){findAnimeByExternalSite(site:\$s,id:\$id){animethemes{type sequence " +
-        "song{title{romaji native} performances{alias artist{name{main}}}} animethemeentries{episodes videos{nodes{audio{link}}}}}}}"
+    private const val Q_CLIPS = "query(\$s:ResourceSite!,\$id:[Int!]){filterAnimeByExternalSite(site:\$s,id:\$id){themes{type sequence " +
+        "song{title{romaji native} staff{role alias artist{name{main}}}} entries{episodes videos{nodes{audio{link}}}}}}}"
     private val clipMem = HashMap<String, Pair<Long, List<AnimeExtrasLogic.ThemeClip>>>()
 
     private suspend fun themeClips(m: AniMatch, force: Boolean): List<AnimeExtrasLogic.ThemeClip> {

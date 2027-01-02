@@ -36,6 +36,9 @@
         <service android:name=".ui.player.CastService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".ui.player.CastReceiver" android:exported="false" />
 
+        <!-- Radio anime: lagunya tetap jalan saat layar mati, dengan kontrol di notifikasi & layar kunci -->
+        <service android:name=".ui.player.RadioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+
         <!-- hasil pemasangan pembaruan, dan tanda aplikasi baru saja diganti versinya -->
         <receiver android:name=".data.UpdateReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>

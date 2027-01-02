@@ -50,6 +50,8 @@ object PushOpen {
     val titleCode = androidx.compose.runtime.mutableStateOf<String?>(null)
     val title = androidx.compose.runtime.mutableStateOf<TitleTarget?>(null)
     const val BAD_TITLE = "Tautan ini rusak atau tidak lengkap. Minta pengirimnya membagikan ulang."
+    /** true = notifikasi Radio anime diketuk: App membuka layar Radio. */
+    val radio = androidx.compose.runtime.mutableStateOf(false)
     /** true = komik di notifikasi Ninokuu tidak ditemukan: Beranda membuka kotak lonceng. */
     val notifs = androidx.compose.runtime.mutableStateOf(false)
 }

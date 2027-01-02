@@ -231,6 +231,7 @@ class NinoActivity : ComponentActivity() {
             "update" -> com.ninonime.app.data.Updater.ask()
             com.ninonime.app.data.download.DownloadService.OPEN_ANIME -> com.ninonime.app.data.download.DownloadPop.open = false
             com.ninonime.app.data.download.DownloadService.OPEN_COMIC -> com.ninonime.app.data.download.DownloadPop.open = true
+            com.ninonime.app.ui.player.RadioService.OPEN -> com.ninonime.app.data.PushOpen.radio.value = true
         }
         runCatching { for (k in listOf("push_anime", "push_title", "push_kind", "push_comic", "kind", "anime_id")) i?.removeExtra(k) }
         if (link != null) com.ninonime.app.data.PushOpen.link.value = link
@@ -476,6 +477,13 @@ fun App() {
                 }
                 com.ninonime.app.data.PushOpen.chapter.value = null
             }
+            // notifikasi Radio anime diketuk
+            LaunchedEffect(com.ninonime.app.data.PushOpen.radio.value) {
+                if (!com.ninonime.app.data.PushOpen.radio.value) return@LaunchedEffect
+                com.ninonime.app.data.PushOpen.radio.value = false
+                com.ninonime.app.ui.player.PlayerHost.minimize()
+                if (nav.currentBackStackEntry?.destination?.route != "radio") nav.navigate("radio")
+            }
             LaunchedEffect(pushLink) {
                 // sama seperti kode profil: dikosongkan sesudah tujuannya ditemukan, karena mengosongkannya membatalkan efek ini
                 val to = when (pushLink) {
@@ -514,8 +522,8 @@ fun App() {
                 if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("cat/$kind/$genre/${Uri.encode(name)}")
             },
             LocalOpenTab provides { r: String ->
-                // halaman dalam: chat publik, daftar Diskusi ("discuss"), utas diskusi ("thread/<id>"), karakter dan pengisi suara ("person/c/<id>", "person/v/<id>"), koleksi buatan sendiri ("koleksi/<id>")
-                if (r == "chat" || r == "discuss" || r == "mature" || r == "leader" || r == "profile-edit" || r.startsWith("profile/") || r.startsWith("thread/") || r.startsWith("person/") || r.startsWith("koleksi/") || r.startsWith("a-find/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
+                // halaman dalam: chat publik, daftar Diskusi ("discuss"), utas diskusi ("thread/<id>"), karakter dan pengisi suara ("person/c/<id>", "person/v/<id>"), koleksi buatan sendiri ("koleksi/<id>"), Radio anime ("radio")
+                if (r == "chat" || r == "radio" || r == "discuss" || r == "mature" || r == "leader" || r == "profile-edit" || r.startsWith("profile/") || r.startsWith("thread/") || r.startsWith("person/") || r.startsWith("koleksi/") || r.startsWith("a-find/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
                 else Tab.entries.firstOrNull { it.route == r }?.let { goTab(nav, it) }
             },
         ) {
@@ -686,6 +694,12 @@ fun App() {
                 popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { DiscussListScreen(onBack = { nav.popBackStack() }) }
+            composable(
+                "radio",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { com.ninonime.app.ui.screens.RadioScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "koleksi/{id}",
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
@@ -898,7 +912,7 @@ private fun isComic(route: String?) = route?.startsWith("k-detail/") == true
 private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
 private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-find/") == true || route?.startsWith("k-genre/") == true || route?.startsWith("a-find/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
-    route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true || route?.startsWith("person/") == true || route?.startsWith("koleksi/") == true
+    route == "discuss" || route == "radio" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true || route?.startsWith("person/") == true || route?.startsWith("koleksi/") == true
 
 
 /** Layar tunggu saat server utama sedang tidak terjangkau tetapi kamu sudah masuk di sana. */

@@ -496,7 +496,7 @@ private fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); retu
  * [onSeek] dipanggil terus saat jari bergerak (0..1); [onDone] saat jari diangkat / diketuk.
  */
 @Composable
-private fun ThemeProgress(frac: Float, enabled: Boolean, onSeek: (Float) -> Unit, onDone: () -> Unit) {
+internal fun ThemeProgress(frac: Float, enabled: Boolean, onSeek: (Float) -> Unit, onDone: () -> Unit) {
     var w by remember { mutableIntStateOf(1) }
     Box(
         Modifier.fillMaxWidth().height(24.dp).onSizeChanged { w = it.width.coerceAtLeast(1) }

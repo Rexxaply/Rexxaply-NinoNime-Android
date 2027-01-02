@@ -227,17 +227,17 @@ object AnimeExtrasLogic {
     /** Satu rekaman AnimeThemes (versi TV, ±1:30). Lagu yang sama bisa punya beberapa, mis. dinyanyikan karakter lain di satu episode. */
     data class ThemeClip(val kind: ThemeKind, val no: Int, val titles: List<String>, val artist: String, val eps: String, val audio: String)
 
-    /** Respons GraphQL AnimeThemes `findAnimeByExternalSite` → semua rekamannya. */
+    /** Respons GraphQL AnimeThemes `filterAnimeByExternalSite` → semua rekamannya. Nama kolomnya diganti layanannya akhir 2026 (dulu findAnimeByExternalSite, animethemes, performances). */
     fun parseThemeClips(root: JsonObject): List<ThemeClip> {
-        val anime = root.o("data")?.a("findAnimeByExternalSite")?.objs()?.firstOrNull() ?: return emptyList()
+        val anime = root.o("data")?.a("filterAnimeByExternalSite")?.objs()?.firstOrNull() ?: return emptyList()
         val count = HashMap<ThemeKind, Int>()
-        return anime.a("animethemes")?.objs().orEmpty().flatMap { t ->
+        return anime.a("themes")?.objs().orEmpty().flatMap { t ->
             val kind = when (t.s("type")?.uppercase()) { "OP" -> ThemeKind.OP; "ED" -> ThemeKind.ED; else -> return@flatMap emptyList() }
             val order = (count[kind] ?: 0) + 1; count[kind] = order
             val song = t.o("song")
             val titles = listOfNotNull(song?.o("title")?.s("romaji"), song?.o("title")?.s("native")).filter { it.isNotBlank() }.distinct()
-            val artist = song?.a("performances")?.objs().orEmpty().mapNotNull { p -> p.s("alias") ?: p.o("artist")?.o("name")?.s("main") }.distinct().joinToString(", ")
-            t.a("animethemeentries")?.objs().orEmpty().map { e ->
+            val artist = song?.a("staff")?.objs().orEmpty().filter { it.s("role")?.startsWith("perform", true) != false }.mapNotNull { p -> p.s("alias") ?: p.o("artist")?.o("name")?.s("main") }.distinct().joinToString(", ")
+            t.a("entries")?.objs().orEmpty().map { e ->
                 val audio = e.o("videos")?.a("nodes")?.objs().orEmpty().mapNotNull { it.o("audio")?.s("link") }.firstOrNull { it.startsWith("https://") }.orEmpty()
                 ThemeClip(kind, t.i("sequence") ?: order, titles, artist, e.s("episodes").orEmpty().trim(), audio)
             }

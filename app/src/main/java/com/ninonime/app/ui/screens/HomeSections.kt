@@ -219,6 +219,7 @@ fun LazyListScope.homeSections(onFold: suspend () -> Unit = {}) {
     // Segera Tayang: hanya di HP (tablet memakai susunan lamanya)
     item(key = "soon", contentType = "soon") { if (phoneLayout()) SoonSection() }
     item(key = "gacha", contentType = "gacha") { Column { AnimeGacha(); SectionDivider() } }
+    item(key = "radio", contentType = "radio") { Column { RadioHomeSection(); SectionDivider() } }
     item(key = "shelf_anime", contentType = "shelf") { Column { ShelfSection("anime"); SectionDivider() } }
     item(key = "shelf_donghua", contentType = "shelf") {
         Column {

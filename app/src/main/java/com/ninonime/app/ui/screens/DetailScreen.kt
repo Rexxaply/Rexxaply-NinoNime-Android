@@ -517,7 +517,7 @@ internal fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boole
 
 /** Sampul buram sungguhan: diminta kecil lalu diberi blur (Android 12+ lewat RenderEffect; di bawahnya tetap buram karena ukuran kecil). */
 @Composable
-private fun Backdrop(a: Anime, modifier: Modifier) {
+internal fun Backdrop(a: Anime, modifier: Modifier) {
     val ctx = LocalContext.current
     val model: Any? = if (BuildConfig.DEMO_DATA) R.drawable.demo_cover else uprightCover(a).ifEmpty { null }
     Box(modifier.background(Nn.S1)) {

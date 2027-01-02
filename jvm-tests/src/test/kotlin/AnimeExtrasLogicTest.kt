@@ -167,11 +167,11 @@ class AnimeExtrasLogicTest {
     }
 
     // jawaban GraphQL nyata untuk Tsuihou Sareta Cheat Fuyo Majutsushi (AniList 207329)
-    private val clips = obj("""{"data":{"findAnimeByExternalSite":[{"animethemes":[
-      {"type":"OP","sequence":null,"song":{"title":{"romaji":"Ember Torch","native":"エンバートーチ"},"performances":[{"alias":null,"artist":{"name":{"main":"sumika"}}}]},
-       "animethemeentries":[{"episodes":"1-","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/OP1.ogg"}}]}},{"episodes":"11","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/OP1v2.ogg"}}]}}]},
-      {"type":"ED","sequence":null,"song":{"title":{"romaji":"Role Playing Life","native":"ロールプレイングライフ"},"performances":[{"alias":null,"artist":{"name":{"main":"Luov"}}}]},
-       "animethemeentries":[{"episodes":"2-","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/ED1.ogg"}}]}},{"episodes":"11","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/ED1v2.ogg"}}]}}]}]}]}}""")
+    private val clips = obj("""{"data":{"filterAnimeByExternalSite":[{"themes":[
+      {"type":"OP","sequence":null,"song":{"title":{"romaji":"Ember Torch","native":"エンバートーチ"},"staff":[{"role":"Performance","alias":null,"artist":{"name":{"main":"sumika"}}}]},
+       "entries":[{"episodes":"1-","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/OP1.ogg"}}]}},{"episodes":"11","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/OP1v2.ogg"}}]}}]},
+      {"type":"ED","sequence":null,"song":{"title":{"romaji":"Role Playing Life","native":"ロールプレイングライフ"},"staff":[{"role":"Performance","alias":null,"artist":{"name":{"main":"Luov"}}}]},
+       "entries":[{"episodes":"2-","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/ED1.ogg"}}]}},{"episodes":"11","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/ED1v2.ogg"}}]}}]}]}]}}""")
 
     @Test fun animeThemes_graphql_audioDipasangkanKeDaftarMal() {
         val c = AnimeExtrasLogic.parseThemeClips(clips); assertEquals(4, c.size)
@@ -184,7 +184,7 @@ class AnimeExtrasLogicTest {
         )
         assertEquals(listOf("OP1", "OP1", "ED1", "ED1v2", ""), AnimeExtrasLogic.attachClips(mal, c).map { it.audio.substringAfterLast('/').removeSuffix(".ogg") })
         assertEquals(listOf("Ember Torch (エンバートーチ)" to "sumika", "Role Playing Life (ロールプレイングライフ)" to "Luov"), AnimeExtrasLogic.songsOf(c).map { it.title to it.artist })
-        assertTrue(AnimeExtrasLogic.parseThemeClips(obj("{}")).isEmpty()); assertTrue(AnimeExtrasLogic.parseThemeClips(obj("""{"data":{"findAnimeByExternalSite":[]}}""")).isEmpty())
+        assertTrue(AnimeExtrasLogic.parseThemeClips(obj("{}")).isEmpty()); assertTrue(AnimeExtrasLogic.parseThemeClips(obj("""{"data":{"filterAnimeByExternalSite":[]}}""")).isEmpty())
     }
 
     @Test fun animeThemes_linkBukanHttpsDitolak_dataKosongAman() {

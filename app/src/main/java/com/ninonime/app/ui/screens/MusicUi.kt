@@ -91,6 +91,8 @@ private fun rememberClipPlayer(url: String?, startMs: Int, autoPlay: Boolean, lo
     DisposableEffect(player, owner) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) player?.pause() }
         owner.lifecycle.addObserver(obs)
+        // lagu di sini berbunyi: Radio anime mengalah
+        player?.addListener(object : Player.Listener { override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) com.ninonime.app.ui.player.RadioHost.pause() } })
         onDispose { owner.lifecycle.removeObserver(obs); player?.release() }
     }
     return player
