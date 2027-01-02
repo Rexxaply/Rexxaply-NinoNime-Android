@@ -20,7 +20,8 @@ const AI_BASE = (Deno.env.get("BOT_AI_BASE_URL") ?? "").replace(/\/+$/, "");
 const AI_KEY = Deno.env.get("BOT_AI_API_KEY") ?? "";
 const AI_MODEL = Deno.env.get("BOT_AI_MODEL") ?? "";
 const AI_TIMEOUT_MS = 12_000;
-const MAX_TOKENS = 300;
+// model yang berpikir dulu memakai sebagian jatah ini sebelum menulis; 300 kadang habis sebelum jawabannya keluar, dan pengguna melihat "lagi sibuk"
+const MAX_TOKENS = 900;
 
 // PROMPT SISTEM 100% STATIS (tanpa tanggal/waktu/variabel) supaya prefix caching penyedia AI bekerja. Jangan menyisipkan data dinamis di sini:
 // semua yang berubah-ubah masuk ke pesan `user` (setelah prefix ini).
@@ -77,6 +78,7 @@ async function askAi(question: string, mode: string, ctx: string[], before = "")
     const ch = body?.choices?.[0];
     const out = ch?.message?.content as string | undefined;
     if (typeof out !== "string") return null;
+    if (!out.trim()) console.error("ai_empty", ch?.finish_reason ?? "?", tout);
     return ch?.finish_reason === "length" ? trimCut(out) : out;      // terpotong batas token → buang kalimat menggantung
   } catch (e) {
     console.error("ai_fail", (e as Error)?.name ?? "error");      // hanya jenis galat: tanpa isi pesan/kunci
