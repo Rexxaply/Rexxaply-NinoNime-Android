@@ -3,6 +3,7 @@ package com.ninonime.desktop.layar
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.ChatShare
 import com.ninonime.app.data.AnimeTag
+import com.ninonime.app.data.BotTitles
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.Comment
 import com.ninonime.app.data.Discussion
@@ -25,6 +26,7 @@ object TalkSample {
         msg(6, "Kirana Putri Maharani Lestari", "Ini potongan adegannya", 400_000) { it.copy(photo = Photo("5003.png", 1280, 720)) },
         msg(7, "Nadhif", "", 1_500_000, "moderator") { it.copy(sticker = "uji.webp") },
         msg(8, "Tegar", "Coba tonton ini", 3_000_000) { it.copy(share = card(12)) },
+        BotTitles.split("Kalau suka yang tenang, coba \"Kota Hujan\" atau \"Penjaga Menara Senja\". Mau yang lebih ramai?").let { (t, l) -> msg(81, "NinoBot", t, 0) { m -> m.copy(tags = l.mapIndexed { i, x -> AnimeTag(-1 - i, x) }) } },
         msg(9, "Rexxa", "Siap, terima kasih rekomendasinya semua. Habis ini lanjut baca komiknya juga di Ninokuu.", 4_000_000, "developer", true),
     )
 

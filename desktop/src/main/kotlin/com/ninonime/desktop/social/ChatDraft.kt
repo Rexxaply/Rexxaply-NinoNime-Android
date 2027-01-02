@@ -45,7 +45,7 @@ internal class ChatDraft {
         sending = true
         return try {
             val used = if (sticker == null) tags.filter { body.contains("#" + it.title) }.distinctBy { it.id }.take(3) else emptyList()
-            val trouble = Chat.send(body, reply?.id, sticker, used, pic, card)
+            val trouble = Chat.send(body, reply?.id, sticker, used, pic, card, reply?.bot == true)
             if (trouble != null) Toasts.show(trouble)
             else { if (sticker == null) { input = TextFieldValue(""); tags.clear(); photo = null; share = null }; reply = null }
             trouble == null

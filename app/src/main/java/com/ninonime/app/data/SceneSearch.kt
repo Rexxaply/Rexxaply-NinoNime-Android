@@ -1,6 +1,5 @@
 package com.ninonime.app.data
 
-import com.ninonime.app.data.source.SourceRegistry
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,11 +26,5 @@ object SceneSearch {
     }
 
     /** Judul yang sama di sumber aplikasi; null = tidak ada yang persis sama. */
-    suspend fun locate(s: Scene): Anime? {
-        for (cat in listOf(ContentCategory.ANIME, ContentCategory.DONGHUA)) for (q in s.names.take(3).flatMap { AnimeExtrasLogic.queryVariants(it) }.distinct().take(4)) {
-            val page = try { SourceRegistry.searchIn(cat, q, "", 1) } catch (e: CancellationException) { throw e } catch (e: Exception) { continue }
-            AnimeExtrasLogic.bestTitleMatch(s.names, page.items.map { listOf(it.title, it.alt) })?.let { return page.items[it] }
-        }
-        return null
-    }
+    suspend fun locate(s: Scene): Anime? = TitleFind.find(s.names, listOf(ContentCategory.ANIME, ContentCategory.DONGHUA))
 }

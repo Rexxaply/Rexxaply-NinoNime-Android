@@ -1,3 +1,5 @@
+Baru: Judul yang disarankan NinoBot bisa langsung diklik
+Baru: Balas jawaban NinoBot untuk melanjutkan obrolan, tanpa mengetik perintah lagi
 Baru: Buat koleksi animemu sendiri di Favorit. Beri nama dan warna, lalu masukkan judul lewat tombol Koleksi di halaman Info
 Baru: Warna halaman Info mengikuti sampul judulnya
 Baru: Cari anime dari tangkapan layar lewat tombol gambar di halaman Cari. Judul, episode, dan menitnya langsung ketemu

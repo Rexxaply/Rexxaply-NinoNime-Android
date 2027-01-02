@@ -226,3 +226,5 @@ data/SceneSearch.kt
 ui/common/ListParts.kt
 ui/common/SceneFind.kt
 ui/common/ToneParts.kt
+data/BotTitles.kt
+data/TitleFind.kt

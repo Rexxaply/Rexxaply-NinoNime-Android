@@ -47,6 +47,10 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeTag
+import com.ninonime.app.data.TitleFind
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.BotTitles
+import com.ninonime.app.data.AnimeAsk
 import com.ninonime.app.data.Chat
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.DayItem
@@ -91,6 +95,13 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
     var tray by remember { mutableStateOf(false) }; var owner by remember { mutableStateOf<StickerOwner?>(null) }
     var detail by remember { mutableStateOf<String?>(null) }; var asking by remember { mutableStateOf<ChatMsg?>(null) }
     fun send(s: Sticker?) { scope.launch { if (draft.send(s)) { room.newFrom = null; room.poll(); scroll.toEnd() } } }
+    // judul dari NinoBot: dicari dulu di sumber; yang tidak ada persis dibuka di pencarian
+    val finding = remember { booleanArrayOf(false) }
+    fun named(title: String) {
+        if (finding[0]) return
+        finding[0] = true; Toasts.show("Membuka $title…")
+        scope.launch { try { val a = TitleFind.of(title); if (Talk.covering) Talk.chat = false; if (a != null) nav.open(a) else nav.findAnime(AnimeAsk(BotTitles.names(title), ContentCategory.ANIME)) } finally { finding[0] = false } }
+    }
     val events = remember(room, draft, scroll) {
         object : BubbleEvents {
             override fun reply(m: ChatMsg) { draft.reply = m; runCatching { focus.requestFocus() } }
@@ -98,7 +109,7 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
             override fun delete(m: ChatMsg) { asking = m }
             override fun jump(id: Long) { scope.launch { scroll.jump(id) } }
             override fun sticker(key: String) { detail = key }
-            override fun tag(t: AnimeTag) { if (Talk.covering) Talk.chat = false; nav.open(Anime(id = t.id, title = t.title)) }
+            override fun tag(t: AnimeTag) { if (t.named) { named(t.title); return }; if (Talk.covering) Talk.chat = false; nav.open(Anime(id = t.id, title = t.title)) }
             override fun share(s: ChatShare, play: Boolean) { if (Talk.covering) Talk.chat = false; if (play) Player.watch(s.anime, s.episode) else nav.open(s.anime) }
         }
     }
