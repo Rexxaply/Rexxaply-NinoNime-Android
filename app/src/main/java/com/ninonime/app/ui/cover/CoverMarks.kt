@@ -67,7 +67,7 @@ internal fun TypeRibbon(type: String, modifier: Modifier = Modifier) {
 
 /** Judul di bawah sampul; tingginya selalu dua baris supaya kartu sebaris rata. */
 @Composable
-internal fun CoverTitle(text: String, modifier: Modifier = Modifier, lines: Int = 2) = Text(
+internal fun CoverTitle(text: String, modifier: Modifier = Modifier, lines: Int = 2, least: Int = lines) = Text(
     text, modifier.padding(horizontal = 2.dp), fontSize = 12.5.sp, lineHeight = 16.5.sp, fontWeight = FontWeight.Bold, color = Nn.Tx,
-    maxLines = lines, minLines = lines, overflow = TextOverflow.Ellipsis,
+    maxLines = lines, minLines = least, overflow = TextOverflow.Ellipsis,
 )

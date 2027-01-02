@@ -38,9 +38,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -226,12 +223,15 @@ fun CariScreen() {
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp)) {
-            Text("Cari", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
-            Box(Modifier.padding(top = 12.dp)) {
-                // tab Drama selalu ada (build global: badge "Soon" dan isinya Coming Soon); 18+ tidak pernah ada di sini
-                val secs = listOf(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA)
-                val subs = if (com.ninonime.app.data.source.drama.DramaConfig.teaser) listOf("", "", "Soon") else emptyList()
-                LvTabs(secs.map { when (it) { ContentCategory.DONGHUA -> "Donghua"; ContentCategory.DRAMA -> "Drama"; else -> "Anime" } }, secs.indexOf(cat).coerceAtLeast(0), subs) { SearchStore.section = secs[it] }
+            // tab Drama selalu ada (build global: bertanda "Soon" dan isinya Coming Soon); 18+ tidak pernah ada di sini
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text("Cari", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
+                SectionPills(
+                    listOf(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA).map { c ->
+                        c.name to when (c) { ContentCategory.DONGHUA -> "Donghua"; ContentCategory.DRAMA -> if (com.ninonime.app.data.source.drama.DramaConfig.teaser) "Drama Soon" else "Drama"; else -> "Anime" }
+                    },
+                    cat.name,
+                ) { SearchStore.section = ContentCategory.valueOf(it) }
             }
             // judul contoh yang diketik di kolomnya: terbaru selang-seling dengan terpopuler, mengikuti tabnya
             val topList: List<Anime> = if (applied.isEmpty()) items.orEmpty() else emptyList()
@@ -244,47 +244,43 @@ fun CariScreen() {
                 }
                 com.ninonime.app.data.SearchHints.titles(fresh.take(12).map { it.title }, (topList.take(12) + top).map { it.title })
             }
-            if (!soon) Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-              NnField(
-                "", query, { if (it.length <= 60) SearchStore.query[cat] = it }, Modifier.weight(1f),
-                placeholder = when (cat) { ContentCategory.ANIME -> "Cari judul anime"; ContentCategory.DRAMA -> "Cari drama atau film"; else -> "Cari judul donghua" }, leading = "search",
-                keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = androidx.compose.foundation.text.KeyboardActions(onSearch = { applied = query.trim(); dismissField() }), typing = hints,
-              )
-              // tangkapan layar → judulnya (hanya anime yang dikenal)
-              if (cat != ContentCategory.DRAMA) Box(
-                  Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).clickable { dismissField(); sceneOpen = true },
-                  contentAlignment = Alignment.Center,
-              ) { Icon(NnIcons.get("image", 1.9f), "Cari dari gambar", tint = Nn.Gold, modifier = Modifier.size(21.dp)) }
+            if (!soon) Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                NnField(
+                    "", query, { if (it.length <= 60) SearchStore.query[cat] = it }, Modifier.weight(1f),
+                    placeholder = when (cat) { ContentCategory.ANIME -> "Cari judul anime"; ContentCategory.DRAMA -> "Cari drama atau film"; else -> "Cari judul donghua" }, leading = "search",
+                    keyboard = KeyboardOptions(imeAction = ImeAction.Search),
+                    actions = androidx.compose.foundation.text.KeyboardActions(onSearch = { applied = query.trim(); SearchRecent.add(cat.name, query); dismissField() }), typing = hints,
+                    trailing = {
+                        // ada tulisannya: hapus; kosong: tangkapan layar → judulnya (hanya anime yang dikenal)
+                        if (query.isNotEmpty()) FieldTool("x", "Hapus tulisan", Nn.Mu) { SearchStore.query[cat] = "" }
+                        else if (cat != ContentCategory.DRAMA) FieldTool("image", "Cari dari gambar", Nn.Gold) { dismissField(); sceneOpen = true }
+                    },
+                )
+                // Status Penayangan + Tipe + Urutkan (Terapkan / Reset)
+                FilterButton(listOf(status.isNotEmpty(), type.isNotEmpty(), sort != DEFAULT_SORT).count { it }) { filterOpen = true }
             }
             if (sceneOpen) SceneSheet({ sceneOpen = false }) { SearchStore.query[cat] = it.take(60) }
-            if (!soon) Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                      MorphChips(typesOf(cat), type) { SearchStore.type[cat] = it }
-                      val label = com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)
-                      Text(
-                          label, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, color = if (genres.isNotEmpty()) Color.White else Nn.Soft,
-                          modifier = Modifier.clip(CircleShape).background(if (genres.isNotEmpty()) PickRed else Nn.S1)
-                              .border(1.dp, if (genres.isNotEmpty()) PickRed else Nn.Line, CircleShape).clickable { genreOpen = true }.padding(horizontal = 14.dp, vertical = 8.dp),
-                      )
-                      if (genres.size == 2) Icon(
-                          NnIcons.get("x", 2f), "Hapus genre", tint = Nn.Soft,
-                          modifier = Modifier.size(28.dp).clip(CircleShape).background(Nn.S1).clickable { SearchStore.genres[cat] = emptyList() }.padding(6.dp),
-                      )
-                  }
-              }
-              // filter lengkap: Status Penayangan + Tipe + Urutkan (Terapkan / Reset)
-              val filterActive = status.isNotEmpty() || type.isNotEmpty() || sort != DEFAULT_SORT
-              Box(
-                  Modifier.size(36.dp).clip(CircleShape).background(Nn.S1).border(1.dp, if (filterActive) PickRed.copy(alpha = .7f) else Nn.Line, CircleShape).clickable { filterOpen = true },
-                  contentAlignment = Alignment.Center,
-              ) { Icon(NnIcons.get("filter", 2f), "Filter", tint = if (filterActive) PickRed else Nn.Soft, modifier = Modifier.size(18.dp)) }
-              // ganti tampilan: daftar kartu ⇄ grid 3 kolom (sampul saja)
-              Box(
-                  Modifier.size(36.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { SearchStore.saveGrid(!SearchStore.grid) },
-                  contentAlignment = Alignment.Center,
-              ) { Icon(NnIcons.get(if (SearchStore.grid) "list" else "grid", 2f), if (SearchStore.grid) "Tampilan daftar" else "Tampilan grid sampul", tint = Nn.Soft, modifier = Modifier.size(18.dp)) }
+        }
+        // genre di depan, supaya tidak tersembunyi di ujung kanan
+        val filtered = type.isNotEmpty() || status.isNotEmpty() || sort != DEFAULT_SORT || genres.isNotEmpty()
+        fun resetFilters() { SearchStore.type[cat] = ""; SearchStore.status[cat] = ""; SearchStore.sort[cat] = DEFAULT_SORT; SearchStore.genres[cat] = emptyList() }      // kata yang dicari tetap
+        if (!soon) FilterStrip(filtered, ::resetFilters, Modifier.padding(top = 12.dp, bottom = 10.dp)) {
+            val label = com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames); val on = genres.isNotEmpty()
+            Row(
+                Modifier.clip(CircleShape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, CircleShape).clickable { genreOpen = true }.padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
+            ) {
+                Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, color = if (on) Color.White else Nn.Tx)
+                Icon(
+                    NnIcons.get(if (on) "x" else "down", 2.2f), if (on) "Hapus genre" else null, tint = if (on) Color.White else Nn.Mu,
+                    modifier = if (on) Modifier.size(20.dp).clip(CircleShape).clickable { SearchStore.genres[cat] = emptyList() }.padding(3.dp) else Modifier.size(15.dp),
+                )
             }
+            // pilihan dari lembar Filter ikut terlihat di luar
+            if (status.isNotEmpty()) UsedChip(STATUS_OPTS.first { it.first == status }.second) { SearchStore.status[cat] = "" }
+            if (sort != DEFAULT_SORT) UsedChip("Urut " + SORT_OPTS.first { it.first == sort }.second) { SearchStore.sort[cat] = DEFAULT_SORT }
+            Box(Modifier.size(1.dp, 20.dp).background(Nn.Line))
+            MorphChips(typesOf(cat), type) { SearchStore.type[cat] = it }
         }
         if (soon) { ComingSoonPane(Modifier.weight(1f)); return@Column }
         // daftarnya mengikuti tab Anime/Donghua dan tidak pernah memuat genre 18+
@@ -308,7 +304,8 @@ fun CariScreen() {
             // metadata kartu daftar dilengkapi seperti Beranda: yang sudah ada di cache langsung dipakai, sisanya diambil di latar belakang
             base to base?.let { MetadataCache.hydrate(it).map(::withPoster) }
         }
-        LaunchedEffect(l?.size, SearchStore.grid) { if (l != null && !SearchStore.grid) MetadataCache.enrichInBackground(l) }
+        // daftar: semuanya dilengkapi; grid: hanya hasil pencarian yang terlihat lebih dulu (jenis dan tahunnya membedakan judul yang mirip)
+        LaunchedEffect(l?.size, SearchStore.grid) { if (l != null) { if (!SearchStore.grid) MetadataCache.enrichInBackground(l) else if (applied.isNotEmpty()) MetadataCache.enrichInBackground(l.take(13)) } }
         val p0 = remember(key) { SearchStore.pos[key] ?: (0 to 0) }
         val gState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(p0.first, p0.second)
         val lState = androidx.compose.foundation.lazy.rememberLazyListState(p0.first, p0.second)
@@ -351,6 +348,10 @@ fun CariScreen() {
                 needTop.value = false
             }
         }
+        val recent = SearchRecent.of(cat.name)
+        fun pick(a: Anime, from: String) { if (applied.isNotEmpty()) SearchRecent.add(cat.name, applied); open(a, from) }
+        val headTitle = if (applied.isEmpty()) (if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: " + SORT_OPTS.first { it.first == sort }.second) else "${l?.size ?: 0}${if (hasNext) "+" else ""} hasil"
+        val headSub = if (applied.isEmpty()) "" else if (finding) "Masih mencari di sumber lain" else "untuk \"$applied\""
         when {
             failed && l == null -> com.ninonime.app.ui.common.MascotNote("Pencarian belum bisa dimuat", "Cek internetmu, lalu coba lagi.", Modifier.padding(top = 24.dp), failed = true, action = "Coba lagi") { reload++ }
             l == null -> Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
@@ -367,20 +368,26 @@ fun CariScreen() {
             )
             else -> if (SearchStore.grid) LazyVerticalGrid(
                 state = gState, columns = GridCells.Adaptive(minSize = 104.dp), modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 130.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                if (applied.isEmpty()) item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
+                if (applied.isEmpty() && recent.isNotEmpty()) item(key = "recent", span = { GridItemSpan(maxLineSpan) }) { RecentRow(recent, { SearchStore.query[cat] = it }) { SearchRecent.clear(cat.name) } }
+                item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { ResultHead(headTitle, headSub, true) { SearchStore.saveGrid(false) } }
+                val full = (hydrated ?: l).distinctBy { it.id }
+                val top = if (applied.isNotEmpty()) full.firstOrNull() else null
+                if (top != null) item(key = "top", span = { GridItemSpan(maxLineSpan) }) { TopHit(top) { pick(top, "cari-g") } }
                 // selama masih ada halaman berikutnya, baris terakhir yang belum penuh ditahan dulu supaya ujung grid tidak bolong
-                val shown = if (hasNext && !finding && l.size >= 3) l.take(l.size / 3 * 3) else l
-                gridItems(shown.distinctBy { it.id }, key = { it.id }, contentType = { "cover" }) { a -> CoverCell(a, if (applied.isEmpty()) Modifier else Modifier.animateItem()) { open(a, "cari-g") } }
+                val rest = if (top != null) full.drop(1) else full
+                val shown = if (hasNext && !finding && rest.size >= 3) rest.take(rest.size / 3 * 3) else rest
+                gridItems(shown, key = { it.id }, contentType = { "cover" }) { a -> CoverCell(a) { pick(a, "cari-g") } }
                 item(key = "foot", span = { GridItemSpan(maxLineSpan) }) { ListFoot(hasNext, more || finding, moreFailed) { loadMore() } }
             } else LazyColumn(
-                state = lState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                state = lState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 130.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (applied.isEmpty()) item(key = "pop") { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
-                items((hydrated ?: l.orEmpty()).distinctBy { it.id }, key = { it.id }, contentType = { "card" }) { a -> CatCard(a, if (applied.isEmpty()) Modifier else Modifier.animateItem(), from = "cari", air = airLabel(a)) { open(a, "cari") } }
+                if (applied.isEmpty() && recent.isNotEmpty()) item(key = "recent") { RecentRow(recent, { SearchStore.query[cat] = it }) { SearchRecent.clear(cat.name) } }
+                item(key = "pop") { ResultHead(headTitle, headSub, false) { SearchStore.saveGrid(true) } }
+                items((hydrated ?: l.orEmpty()).distinctBy { it.id }, key = { it.id }, contentType = { "card" }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { pick(a, "cari") } }
                 item(key = "foot") { ListFoot(hasNext, more || finding, moreFailed) { loadMore() } }
             }
         }
@@ -400,9 +407,18 @@ private fun CoverCell(a: Anime, modifier: Modifier = Modifier, onClick: () -> Un
             val text = air ?: if (a.type.equals("Movie", true)) "Film" else fmtScore(a.score)
             if (text.isNotEmpty()) CoverBadge(text, Modifier.align(Alignment.TopStart).padding(6.dp).graphicsLayer { alpha = decor.value }, color = if (air == "Ditunda") Nn.RedT else Nn.Gold)
         }
-        CoverTitle(a.title)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            CoverTitle(a.title, least = 1)      // jenis dan tahunnya menempel di bawah judul yang hanya sebaris
+            val facts = factsOf(a)
+            if (facts.isNotEmpty()) Text(facts, fontSize = 11.sp, lineHeight = 14.sp, color = Nn.Mu, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+        }
     }
 }
+
+/** Tombol kecil di dalam kolom cari. */
+@Composable
+private fun FieldTool(icon: String, label: String, tint: Color, onClick: () -> Unit) =
+    Box(Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onClick), Alignment.Center) { Icon(NnIcons.get(icon, 2f), label, Modifier.size(20.dp), tint) }
 
 /** Dasar daftar: masih ada → tombol "Muat lagi" (spinner saat memuat; "Coba lagi" hanya bila memang gagal); habis → penanda paling bawah. */
 @Composable

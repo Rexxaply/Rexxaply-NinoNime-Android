@@ -547,7 +547,7 @@ fun App() {
                             // ketukan ganda saat halamannya masih berganti diabaikan
                             if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("k-detail/" + KomikRoute.enc(s, i))
                         }, onSearch = { goTab(nav, Tab.KCari) }, onGenre = openGenre, onRead = readComic, onOpenMature = { nav.navigate("k-mature") })
-                        Tab.KCari -> KomikSearch { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
+                        Tab.KCari -> KomikSearch(onRead = readComic) { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
                         else -> KomikFavorit({ s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, readComic)
                     } else Box(Modifier.fillMaxSize())
                     t == Tab.Akun && readMode -> com.ninonime.app.ui.komik.KomikMore(onKeypass = { goTab(nav, homeTab) }, onAdmin = { nav.navigate("admin") })

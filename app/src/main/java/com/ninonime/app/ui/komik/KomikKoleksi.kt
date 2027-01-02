@@ -120,15 +120,16 @@ private fun gate(kind: String): Boolean {
 @Composable
 internal fun SearchBox(
     value: String, hint: String, modifier: Modifier = Modifier, typing: List<String> = emptyList(), onSearch: (() -> Unit)? = null,
-    onFocus: (Boolean) -> Unit = {}, onChange: (String) -> Unit,
+    onFocus: (Boolean) -> Unit = {}, tall: Boolean = false, onChange: (String) -> Unit,
 ) {
+    val shape = RoundedCornerShape(if (tall) 16.dp else 14.dp)
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     com.ninonime.app.ui.common.ReleaseFocusWithKeyboard(focused)
     val curA by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(280), label = "cursorA")
     val bd by androidx.compose.animation.animateColorAsState(if (focused) Nn.Red.copy(alpha = 0.55f) else Nn.Line, androidx.compose.animation.core.tween(220), label = "searchBd")
     Row(
-        modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, bd, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
+        modifier.height(if (tall) 52.dp else 48.dp).clip(shape).background(Nn.S1).border(1.dp, bd, shape).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))

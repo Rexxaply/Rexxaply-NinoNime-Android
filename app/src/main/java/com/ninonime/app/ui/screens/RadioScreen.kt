@@ -63,6 +63,8 @@ import com.ninonime.app.data.RadioStation
 import com.ninonime.app.data.TitleFind
 import com.ninonime.app.data.YouTubeAudio
 import com.ninonime.app.data.komik.KomikRoute
+import com.ninonime.app.ui.common.PlayButton
+import com.ninonime.app.ui.common.playLook
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalOpenTab
@@ -85,10 +87,8 @@ private fun mmss(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); retur
 internal fun rememberFirst(): Pair<Boolean, RadioStation> = remember { Radio.ensure(); val n = Radio.mine().size; (n >= 3) to if (n >= 3) RadioStation.MINE else RadioStation.MIX }
 
 @Composable
-internal fun RadioPlay(size: Dp, back: Color, ink: Color, onClick: () -> Unit) = Box(Modifier.size(size).clip(CircleShape).background(back).clickable(onClick = onClick), Alignment.Center) {
-    if (RadioHost.loading) CircularProgressIndicator(Modifier.size(size * .44f), color = ink, strokeWidth = 2.5.dp)
-    else Icon(NnIcons.get(if (RadioHost.playing) "pause" else "play", 2f), if (RadioHost.playing) "Jeda" else "Putar", Modifier.size(size * .46f), ink)
-}
+internal fun RadioPlay(size: Dp, back: Color, ink: Color, onClick: () -> Unit) =
+    PlayButton(playLook(RadioHost.playing, RadioHost.loading), size, back, ink, glyph = .44f, onClick = onClick)
 
 /** Layar Radio anime: pilihan stasiun, lagu yang sedang diputar, timer, dan lagu berikutnya. Warnanya mengikuti sampul animenya. */
 @Composable

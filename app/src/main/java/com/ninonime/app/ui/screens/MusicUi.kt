@@ -112,9 +112,7 @@ private fun rememberIsPlaying(p: ExoPlayer?): Boolean {
 @Composable
 private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp, onClick: () -> Unit) {
     val k = com.ninonime.app.ui.screens.profile.LocalProfileSkin.current
-    Box(Modifier.size(size).clip(CircleShape).background(k.button).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(NnIcons.get(if (playing) "pause" else "play", 2f), if (playing) "Jeda" else "Putar", tint = k.onButton, modifier = Modifier.size(size * .5f))
-    }
+    com.ninonime.app.ui.common.PlayButton(com.ninonime.app.ui.common.playLook(playing), size, k.button, k.onButton, onClick = onClick)
 }
 
 

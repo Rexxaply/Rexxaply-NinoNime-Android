@@ -50,7 +50,9 @@ import com.ninonime.app.ui.cover.EpisodeBadge
 import com.ninonime.app.ui.cover.NumberedShelf
 import com.ninonime.app.ui.cover.NumberedSkeleton
 import com.ninonime.app.ui.cover.PosterImage
+import com.ninonime.app.ui.cover.SharpCovers
 import com.ninonime.app.ui.cover.SoftCover
+import androidx.compose.ui.platform.LocalContext
 import com.ninonime.app.ui.cover.SpotlightShelf
 import com.ninonime.app.ui.cover.SpotlightSkeleton
 import com.ninonime.app.ui.cover.StageShelf
@@ -89,7 +91,7 @@ private fun tileOf(a: Anime, ep: EpSummary?, from: String): Tile {
             key = "${a.id}", title = a.title, genres = a.genres.take(3).joinToString(", "), note = note, about = a.synopsis,
             line = if (note.isEmpty()) lineOf(a, ep) else fmtScore(a.score).takeIf { it.isNotEmpty() }?.let { "★ $it" }.orEmpty(),
             art = { m -> Box(Modifier.sharedCover(coverKey(a.id, from), 12.dp).then(m)) { PosterImage(uprightCover(a), a.title, Modifier.fillMaxSize()) } },
-            soft = { m -> SoftCover(uprightCover(a), m) },
+            soft = { m -> SoftCover(uprightCover(a, sharp = false), m) },
             badge = { m -> EpisodeBadge(a, ep, null, m) },
             onPlay = { PlayerHost.openFirst(a) }, onOpen = { open(a, from) },
         )
@@ -99,12 +101,14 @@ private fun tileOf(a: Anime, ep: EpSummary?, from: String): Tile {
 @Composable
 internal fun PhoneShelf(kind: String, list: List<Anime>, eps: Map<Int, EpSummary?>, state: LazyListState) {
     val tiles = list.map { tileOf(it, eps[it.id], kind) }
-    val wide = Modifier.edgeToEdge(20.dp)
+    val wide = Modifier.edgeToEdge(20.dp); val ctx = LocalContext.current
+    // sampul tajam hanya untuk poster yang tampil besar: di panggung Anime yang di depan dan dua sesudahnya, di Donghua dan Movie yang pertama
+    LaunchedEffect(kind, list) { if (kind != "end") SharpCovers.want(ctx, if (kind == "anime") list.drop(HomeStore.shelfPage[kind] ?: 0).take(3) else list.take(1)) }
     when (kind) {
         "donghua" -> BentoStripShelf(tiles, state, wide)
         "movie" -> SpotlightShelf(tiles, state, "Tonton", "Film pilihan", wide)
         "end" -> NumberedShelf(tiles)
-        else -> StageShelf(tiles, HomeStore.shelfPage[kind] ?: 0, { HomeStore.shelfPage[kind] = it }, wide)
+        else -> StageShelf(tiles, HomeStore.shelfPage[kind] ?: 0, { HomeStore.shelfPage[kind] = it; SharpCovers.want(ctx, list.drop(it).take(3)) }, wide)
     }
 }
 

@@ -54,7 +54,7 @@ internal object NearFit : ContentScale {
 
 /** Gambar [url] utuh di tempat berbentuk [ratio]. [cropWide] = gambar mendatar tetap dipotong memenuhi tempatnya (daftar Komiku hanya punya gambar mendatar). */
 @Composable
-internal fun WholeImage(url: String, modifier: Modifier = Modifier, headers: Map<String, String> = emptyMap(), ratio: Float = COVER_RATIO, cropWide: Boolean = false) {
+internal fun WholeImage(url: String, modifier: Modifier = Modifier, headers: Map<String, String> = emptyMap(), ratio: Float = COVER_RATIO, cropWide: Boolean = false, onReady: () -> Unit = {}) {
     val ctx = LocalContext.current
     var shape by remember(url) { mutableStateOf<Float?>(null) }      // lebar : tinggi gambarnya, diketahui setelah termuat
     val r = shape
@@ -67,8 +67,8 @@ internal fun WholeImage(url: String, modifier: Modifier = Modifier, headers: Map
         }
         AsyncImage(
             request, null, Modifier.fillMaxSize(), contentScale = if (crop) ContentScale.Crop else NearFit,
-            onError = { DramaCovers.failed(url) },
-            onSuccess = { s -> val d = s.result.drawable; if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) shape = d.intrinsicWidth.toFloat() / d.intrinsicHeight },
+            onError = { DramaCovers.failed(url); SharpCovers.failed(url) },
+            onSuccess = { s -> onReady(); val d = s.result.drawable; if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) shape = d.intrinsicWidth.toFloat() / d.intrinsicHeight },
         )
     }
 }
@@ -87,16 +87,24 @@ internal fun SoftCover(url: String, modifier: Modifier = Modifier, headers: Map<
 /** Sampul anime. Berkas di HP dan judul tanpa gambar memakai cara lama. */
 @Composable
 internal fun PosterImage(url: String, title: String, modifier: Modifier = Modifier) {
-    if (BuildConfig.DEMO_DATA || !url.startsWith("http")) CoverImage(url, title, modifier) else WholeImage(url, modifier)
+    if (BuildConfig.DEMO_DATA || !url.startsWith("http")) { CoverImage(url, title, modifier); return }
+    // alamatnya bisa berganti ke sampul yang lebih tajam: yang lama tetap di bawah sampai yang baru tampil, jadi tidak berkedip
+    var under by remember(title) { mutableStateOf("") }
+    Box(modifier) {
+        if (under.isNotEmpty() && under != url) WholeImage(under, Modifier.fillMaxSize())
+        WholeImage(url, Modifier.fillMaxSize(), onReady = { under = url })
+    }
 }
 
 /**
  * Alamat sampul tegak: poster Samehadaku yang ditemukan di latar belakang langsung menggantikan cuplikan episodenya, dan sampul Drama & Film
- * yang kosong atau gagal dimuat digantikan sampul judul yang sama dari sumber lain ([DramaCovers]).
+ * yang kosong atau gagal dimuat digantikan sampul judul yang sama dari sumber lain ([DramaCovers]). [sharp] = pakai sampul besar dari
+ * [SharpCovers] bila sudah ada; dimatikan untuk latar buram dan warna halaman, yang tidak butuh gambar besar.
  */
 @Composable
-internal fun uprightCover(a: Anime): String {
+internal fun uprightCover(a: Anime, sharp: Boolean = true): String {
     if (a.category == ContentCategory.DRAMA) return dramaCover(a)
+    if (sharp) SharpCovers.of(a)?.let { return it }
     val posters by SamehadakuSource.posterUpdates.collectAsState()
     return if (a.sourceId == "samehadaku") posters[a.sourceKey] ?: a.cover else a.cover
 }

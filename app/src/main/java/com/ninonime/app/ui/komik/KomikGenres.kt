@@ -43,7 +43,7 @@ import kotlinx.coroutines.CancellationException
 fun KomikGenreScreen(src: String, name: String, onBack: () -> Unit, onOpen: (src: String, id: String) -> Unit) {
     val visit = rememberSaveable { java.util.UUID.randomUUID().toString() }
     val asType = name.lowercase().takeIf { it in KomikFilters.TYPES }          // chip "Manhwa" dkk. = jenis komik, bukan genre
-    val S = remember(visit) { KomikVisits.box(visit) { KomikSearchBox(src).apply { if (asType != null) type = asType } } }
+    val S = remember(visit) { KomikVisits.box(visit) { KomikSearchBox(src).apply { if (asType != null) { type = asType; baseType = asType } } } }
     var note by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
@@ -54,7 +54,7 @@ fun KomikGenreScreen(src: String, name: String, onBack: () -> Unit, onOpen: (src
         val list = try { KomikApi.filters(S.src).genres } catch (e: CancellationException) { throw e } catch (e: Exception) { retry = true; note = "Genre belum bisa dimuat dari ${srcName(S.src)}."; return@LaunchedEffect }
         val g = GenreArt.find(list, name) { it.name }
         if (g == null) { retry = false; note = "Genre $name tidak ada di ${srcName(S.src)}. Coba sumber lain."; return@LaunchedEffect }
-        S.syncSrc(); S.genres.clear(); S.genres.add(g.id); S.resetDraft(); S.genreSrc = S.src
+        S.syncSrc(); S.genres.clear(); S.genres.add(g.id); S.baseGenres = listOf(g.id); S.resetDraft(); S.genreSrc = S.src
     }
     Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

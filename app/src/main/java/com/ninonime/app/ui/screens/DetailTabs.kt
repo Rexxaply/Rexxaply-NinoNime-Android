@@ -13,15 +13,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -463,22 +460,6 @@ private fun SkeletonList(kind: Skel, count: Int, modifier: Modifier = Modifier) 
     }
 }
 
-/** Cincin merah yang berputar halus (busur 100° di atas lintasan tipis) untuk tombol Play 40dp saat audio disiapkan. */
-@Composable
-private fun LoadingRing(modifier: Modifier = Modifier) {
-    val phase = rememberLoopPhase(900)
-    Canvas(modifier.size(26.dp)) {
-        val sw = 2.6.dp.toPx()
-        val inset = sw / 2
-        val box = Size(size.width - sw, size.height - sw)
-        drawCircle(Color.White.copy(alpha = 0.14f), radius = box.width / 2, style = Stroke(sw))
-        drawArc(
-            Nn.Red, startAngle = phase.value * 360f - 90f, sweepAngle = 100f, useCenter = false,
-            topLeft = Offset(inset, inset), size = box, style = Stroke(sw, cap = StrokeCap.Round),
-        )
-    }
-}
-
 /** Bilah indeterminate tipis berwarna merah + teks "Memuat audio..."; tinggi sama dengan seekbar (24dp + baris teks) supaya kartu tidak melompat. */
 @Composable
 private fun LoadingAudioBar() {
@@ -625,11 +606,7 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (loadingNow) LoadingRing()
-                else Icon(
-                    NnIcons.get(if (active && ThemeAudio.playing) "pause" else "play", 2f), if (active && ThemeAudio.playing) "Jeda" else "Putar",
-                    tint = if (active) Color.White else Nn.Tx, modifier = Modifier.size(18.dp),
-                )
+                com.ninonime.app.ui.common.PlayGlyph(com.ninonime.app.ui.common.playLook(active && ThemeAudio.playing, loadingNow), 20.dp, if (loadingNow) LocalPageTone.current.mark else if (active) Color.White else Nn.Tx)
             }
         }
         if (active) ThemeAudio.embed?.let { id ->

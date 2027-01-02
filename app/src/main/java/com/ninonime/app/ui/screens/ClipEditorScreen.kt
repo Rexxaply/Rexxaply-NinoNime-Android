@@ -192,7 +192,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                 // jadi ikon tidak bergeser walau menit/detik berganti
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { paused = !paused }, contentAlignment = Alignment.Center) {
-                        Icon(NnIcons.get(if (paused) "play" else "pause", 2f), if (paused) "Putar" else "Jeda", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+                        com.ninonime.app.ui.common.PlayGlyph(com.ninonime.app.ui.common.playLook(!paused), 20.dp, Nn.Tx)
                     }
                     Text(
                         "${fmtT(s)} – ${fmtT(e)} · ${fmtDur(e - s)}",

@@ -1,5 +1,22 @@
 package com.ninonime.app.ui.komik
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
+import com.ninonime.app.data.komik.KomikItem
+import com.ninonime.app.data.komik.KomikLibrary
+import com.ninonime.app.ui.cover.ComicImage
+import com.ninonime.app.ui.screens.FilterButton
+import com.ninonime.app.ui.screens.FilterStrip
+import com.ninonime.app.ui.screens.MorphChips
+import com.ninonime.app.ui.screens.RecentRow
+import com.ninonime.app.ui.screens.ResultHead
+import com.ninonime.app.ui.screens.SearchRecent
+import com.ninonime.app.ui.screens.UsedChip
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.tween
@@ -22,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -103,7 +119,15 @@ open class KomikSearchBox(private val own: String? = null) {
     var scroll = 0
     fun clear() { q = ""; applied = ""; key = null; list.reset() }
     fun resetDraft() { draftOn = false; openGroups.clear(); scroll = 0 }
-    val active: Int get() = (if (type.isNotEmpty()) 1 else 0) + (if (status.isNotEmpty()) 1 else 0) + genres.size
+    /** Halaman genre: jenis atau genre pembukanya. Bukan pilihan pengguna, jadi tidak dihitung dan tidak ikut hilang saat direset. */
+    var baseType = ""
+    var baseGenres: List<String> = emptyList()
+    val extraGenres: Int get() = genres.count { it !in baseGenres }
+    val active: Int get() = (if (type != baseType) 1 else 0) + (if (status.isNotEmpty()) 1 else 0) + extraGenres
+    val changed: Boolean get() = active > 0 || !genres.containsAll(baseGenres)
+    fun clearGenres() { genres.clear(); genres.addAll(baseGenres); resetDraft() }
+    /** Semua filter kembali seperti semula; kata yang dicari tetap. */
+    fun resetFilters() { type = baseType; status = ""; clearGenres() }
 }
 
 /** Keadaan pencarian tiap kunjungan halaman genre / pencarian dari anime, menurut kunci kunjungannya; yang paling lama tidak dipakai dibuang. */
@@ -115,9 +139,12 @@ internal object KomikVisits {
     fun clear() = boxes.clear()
 }
 
-/** Pencarian (susunan Ninokuu): kolom cari + tombol filter (lembar penuh), pemilih sumber menyatu, chip tipe putih, grid/daftar. */
+/**
+ * Pencarian Ninokuu, sesusunan dengan Cari di NinoNime: kolom cari, tombol filter, dan chip jenis (putih) diam di atas bersama tombol Reset; pemilih sumber,
+ * kata yang terakhir dicari, dan kepala hasil ikut tergulir. Hasil teratas tampil besar. [onRead] = langsung ke pembaca (src, id, chapter, halaman).
+ */
 @Composable
-fun KomikSearch(S: KomikSearchBox = KomikSearchState, title: String? = "Pencarian", onOpen: (src: String, id: String) -> Unit) {
+fun KomikSearch(S: KomikSearchBox = KomikSearchState, title: String? = "Pencarian", onRead: ((String, String, String, Int) -> Unit)? = null, onOpen: (src: String, id: String) -> Unit) {
     // kata kunci, hasil, dan posisi gulir disimpan di [S] (pindah tab lalu kembali: tetap di tempat yang sama)
     val C = KomikCache
     var filterOpen by remember { mutableStateOf(false) }
@@ -141,34 +168,86 @@ fun KomikSearch(S: KomikSearchBox = KomikSearchState, title: String? = "Pencaria
             S.key = key; st.reset(); load()
         } else if (!st.warm) load()
     }
-    KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = if (S.applied.isBlank()) "Komik tidak ditemukan." else com.ninonime.app.ui.screens.SEARCH_EMPTY, list = KomikBrowseState.listLayout) {
-        Column {
-            if (title != null) Text(title, color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val tab = S === KomikSearchState
+    val word = S.applied.trim()
+    fun keepWord() { if (tab && word.isNotEmpty()) SearchRecent.add(RECENT, word) }
+    fun open(c: KomikItem) { keepWord(); onOpen(c.src, c.id) }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            if (title != null) Text(title, color = Nn.Tx, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp))
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 // judul contohnya dari sumber yang sedang dipilih: terbaru selang-seling dengan terpopuler
                 val fresh = C.homeList(S.src, "", "update").items.map { it.title }.ifEmpty { if (S.applied.isBlank()) st.items.map { it.title } else emptyList<String>() }.take(12)
                 val top = C.homeTop[S.src].orEmpty().map { it.title }
                 val hints = remember(fresh, top) { com.ninonime.app.data.SearchHints.titles(fresh, top) }
                 // kolom kosong langsung kembali ke daftar awal, tanpa menunggu jeda mengetik
-                SearchBox(S.q, "Cari judul manga, manhwa, manhua", Modifier.weight(1f), hints, onSearch = { S.applied = S.q }) { S.q = it; if (it.isEmpty()) S.applied = "" }
-                KomikIconBtn("funnel", "Filter", on = S.active > 0, size = 48.dp, badge = S.active) { filterOpen = true }
+                SearchBox(S.q, "Cari judul komik", Modifier.weight(1f), hints, onSearch = { S.applied = S.q; if (tab) SearchRecent.add(RECENT, S.q) }, tall = true) { S.q = it; if (it.isEmpty()) S.applied = "" }
+                FilterButton(S.active) { filterOpen = true }
             }
-            SourceSegmented(S.src, Modifier.padding(top = 12.dp)) { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() } }
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                    com.ninonime.app.ui.screens.MorphChips(TYPES, S.type, pill = Color.White, activeFg = Nn.Bg, idleFg = Nn.Soft, padH = 15.dp, padV = 7.dp, fontSize = 13.sp) { S.type = it }
+        }
+        // selama ada filter yang dipakai, Reset tampil di kiri dan tiap filter bisa dilepas satu per satu tanpa membuka lembarnya
+        FilterStrip(S.changed, S::resetFilters, Modifier.padding(top = 12.dp, bottom = 10.dp)) {
+            if (S.extraGenres > 0) UsedChip("${S.extraGenres} genre") { S.clearGenres() }
+            else Row(
+                Modifier.clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { filterOpen = true }.padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
+            ) { Text("Genre", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1); Icon(NnIcons.get("down", 2.2f), null, Modifier.size(15.dp), Nn.Mu) }
+            if (S.status.isNotEmpty()) UsedChip(STATUS_NAME[S.status] ?: typeName(S.status)) { S.status = ""; S.resetDraft() }
+            Box(Modifier.size(1.dp, 20.dp).background(Nn.Line))
+            MorphChips(TYPES, S.type, pill = Color.White, activeFg = Nn.Bg, idleFg = Nn.Soft) { S.type = it; S.resetDraft() }
+        }
+        val list = KomikBrowseState.listLayout
+        Box(Modifier.weight(1f)) {
+            KomikGrid(
+                st, onOpen = ::open, onLoad = ::load, gridState = grid, empty = if (S.applied.isBlank()) "Komik tidak ditemukan." else com.ninonime.app.ui.screens.SEARCH_EMPTY, list = list,
+                first = if (word.isEmpty() || list) null else ({ c -> TopComic(c, if (onRead == null) null else ({ keepWord(); readNow(c, onRead) })) { open(c) } }),
+            ) {
+                Column(Modifier.padding(bottom = if (list) 6.dp else 0.dp), Arrangement.spacedBy(14.dp)) {
+                    SourceSegmented(S.src, Modifier.padding(top = 2.dp)) { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() } }
+                    val recent = if (tab && word.isEmpty()) SearchRecent.of(RECENT) else emptyList()
+                    if (recent.isNotEmpty()) RecentRow(recent, { S.q = it; S.applied = it }) { SearchRecent.clear(RECENT) }
+                    val n = st.items.size
+                    ResultHead(
+                        if (word.isEmpty()) "Terbaru di ${srcName(S.src)}" else if (n == 0) "Hasil pencarian" else "$n${if (st.hasNext) "+" else ""} hasil",
+                        if (word.isEmpty()) "" else "untuk \"$word\" di ${srcName(S.src)}", !list,
+                    ) { KomikBrowseState.listLayout = !list }
                 }
-                KomikIconBtn(if (KomikBrowseState.listLayout) "grid" else "list", "Tata letak") { KomikBrowseState.listLayout = !KomikBrowseState.listLayout }
             }
-            val bits = listOfNotNull(typeName(S.type).ifEmpty { null }, STATUS_NAME[S.status]?.takeIf { S.status.isNotEmpty() }, if (S.genres.isNotEmpty()) "${S.genres.size} genre" else null)
-            Text(
-                (if (S.applied.isBlank()) "Terbaru di ${srcName(S.src)}" else "Hasil di ${srcName(S.src)}") + bits.joinToString("") { " · $it" },
-                color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
-            )
         }
     }
     if (filterOpen) FilterSheet(S, onClose = { filterOpen = false })
+}
+
+private const val RECENT = "komik"
+
+/** Ke pembaca: lanjut dari halaman terakhir bila pernah dibaca, selain itu chapter pertama. */
+private fun readNow(c: KomikItem, onRead: (String, String, String, Int) -> Unit) {
+    val h = KomikLibrary.hist.firstOrNull { it.src == c.src && it.id == c.id } ?: KomikCache.reads.firstOrNull { it.src == c.src && it.id == c.id }
+    KomikResume.hintTitle(c.src, c.id, c.title); onRead(c.src, c.id, h?.chapter.orEmpty(), h?.page ?: 1)
+}
+
+/** Hasil teratas ditampilkan besar di atas sampul buramnya sendiri, dengan tombol langsung baca. */
+@Composable
+private fun TopComic(c: KomikItem, onRead: (() -> Unit)?, onOpen: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onOpen)) {
+        Box(Modifier.matchParentSize().clipToBounds()) { ComicImage(c.src, c.id, c.cover, c.title, Modifier.fillMaxSize().blur(24.dp), w = 120, crop = true) }
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Nn.Bg.copy(alpha = .66f), 1f to Nn.Bg.copy(alpha = .90f))))
+        Row(Modifier.padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(112.dp, 168.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S2)) { ComicImage(c.src, c.id, c.cover, c.title, Modifier.fillMaxSize(), w = 480) }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
+                Text("Paling cocok", fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
+                Text(c.title, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                val line = listOf(typeName(c.type), if (c.chapter.isNotEmpty()) "Chapter ${c.chapter}" else "", scoreText(c.score, c.src).let { if (it.isEmpty()) "" else "★\u00A0$it" }).filter { it.isNotEmpty() }.joinToString(" · ")
+                if (line.isNotEmpty()) Text(line, fontSize = 12.sp, lineHeight = 17.sp, color = Nn.Soft, maxLines = 2)
+                if (c.genres.isNotEmpty()) Text(c.genres.take(3).joinToString(", ") { niceName(it) }, fontSize = 12.sp, lineHeight = 16.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onRead != null) Row(Modifier.padding(top = 5.dp).height(40.dp).clip(CircleShape).background(Nn.Red).clickable(onClick = onRead).padding(start = 14.dp, end = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Icon(KomikIcons.get(KomikIcons.READ, 2f), null, Modifier.size(16.dp), Color.White)
+                    Text("Baca", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 
 /** Lembar Filter (Ninokuu filters.js): Tipe komik, Status, Genre, Demografis, Tema, Konten; Reset + Terapkan filter. */

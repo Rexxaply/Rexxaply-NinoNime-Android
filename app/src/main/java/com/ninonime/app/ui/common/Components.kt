@@ -97,6 +97,8 @@ fun NnField(
     textStyle: TextStyle? = null,
     /** Judul contoh yang diketik bergantian di [placeholder] selama kolomnya kosong dan tidak aktif (lihat [TypingHint]). */
     typing: List<String> = emptyList(),
+    /** Tombol kecil di ujung kanan kolom. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     var show by remember { mutableStateOf(false) }
     val src = remember { MutableInteractionSource() }
@@ -129,6 +131,7 @@ fun NnField(
                         if (value.isEmpty()) if (typing.isEmpty()) Text(placeholder, style = style.copy(color = Nn.Mu.copy(alpha = .7f))) else TypingHint(typing, placeholder, typing = !focused, style.copy(color = Nn.Mu.copy(alpha = if (focused) .45f else .7f)), Modifier.padding(start = 2.dp))
                         inner()
                     }
+                    trailing?.invoke()
                     if (password) {
                         Icon(
                             NnIcons.get("eye"), contentDescription = if (show) "Sembunyikan password" else "Tampilkan password",

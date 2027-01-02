@@ -81,7 +81,7 @@ internal fun komikRows(): Int = if (com.ninonime.app.ui.screens.isWideWindow()) 
 @Composable
 fun KomikGrid(
     state: KomikListState, onOpen: (KomikItem) -> Unit, onLoad: () -> Unit, gridState: LazyGridState = rememberLazyGridState(),
-    empty: String = "Tidak ada komik.", list: Boolean = false, header: @Composable () -> Unit,
+    empty: String = "Tidak ada komik.", list: Boolean = false, first: (@Composable (KomikItem) -> Unit)? = null, header: @Composable () -> Unit,
 ) {
     val cols = komikCols()
     val nearEnd by remember { derivedStateOf { val l = gridState.layoutInfo; val last = l.visibleItemsInfo.lastOrNull()?.index ?: 0; l.totalItemsCount > 0 && last >= l.totalItemsCount - 7 } }
@@ -92,7 +92,13 @@ fun KomikGrid(
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(if (list) 2.dp else 14.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "head") { header() }
-        items(state.items.size, key = { i -> "${state.items[i].src}|${state.items[i].id}_$i" }) { idx -> val it = state.items[idx]; if (list) KomikRowCard(it) { onOpen(it) } else ComicItem(it) { onOpen(it) } }
+        // [first]: hasil teratas punya kartu besar sendiri selebar layar
+        val big = first != null && state.items.isNotEmpty(); val skip = if (big) 1 else 0
+        if (first != null && big) item(span = { GridItemSpan(maxLineSpan) }, key = "first") { state.items.firstOrNull()?.let { first(it) } }
+        items((state.items.size - skip).coerceAtLeast(0), key = { i -> state.items[i + skip].let { "${it.src}|${it.id}_${i + skip}" } }) { idx ->
+            val it = state.items[idx + skip]
+            if (list) KomikRowCard(it) { onOpen(it) } else ComicItem(it, note = if (it.chapter.isNotEmpty()) "Chapter ${it.chapter}" else "") { onOpen(it) }
+        }
         // muatan pertama: kerangka berkilau (Ninokuu .sk); muatan lanjutan: pemutar kecil di bawah
         if (state.loading && state.items.isEmpty()) items(if (list) 6 else cols * 3, key = { "sk$it" }) { if (list) SkeletonRow(shimmerBrush()) else SkeletonCard(shimmerBrush()) }
         else if (state.loading) item(span = { GridItemSpan(maxLineSpan) }, key = "load") { KomikLoading() }

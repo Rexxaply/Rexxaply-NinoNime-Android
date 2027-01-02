@@ -310,9 +310,10 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                 // memuat awal / "Memuat audio…" / "Menyiapkan stream…": tombol tengah disembunyikan, spinner tunggal milik overlay yang tampil
                 if (!PlayerHost.busyBlocking) Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Seek5(false) { PlayerHost.seekBy(-5_000); poke++ }
-                    Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable { PlayerHost.toggle(); poke++ }, contentAlignment = Alignment.Center) {
-                        Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Color.White, modifier = Modifier.size(28.dp))
-                    }
+                    // video tersendat: gambarnya berubah jadi bentuk memuat di tombol yang sama
+                    com.ninonime.app.ui.common.PlayButton(
+                        com.ninonime.app.ui.common.playLook(PlayerHost.playing, PlayerHost.buffering && !PlayerHost.isEmbed && PlayerHost.error == null), 62.dp, Color(0x33FFFFFF), Color.White,
+                    ) { PlayerHost.toggle(); poke++ }
                     Seek5(true) { PlayerHost.seekBy(5_000); poke++ }
                 }
                 BottomButtons(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter))

@@ -133,7 +133,7 @@ internal fun SceneSheet(onClose: () -> Unit, onType: (String) -> Unit) {
 /** Warna halaman Info menurut sampulnya. 18+ memakai warna NinoNime, karena sampulnya tidak boleh disimpan di HP. */
 @Composable
 internal fun rememberPageTone(a: Anime?): PageTone {
-    val cover = a?.takeIf { it.category != ContentCategory.MATURE }?.let { uprightCover(it) }.orEmpty()
+    val cover = a?.takeIf { it.category != ContentCategory.MATURE }?.let { uprightCover(it, sharp = false) }.orEmpty()
     val seed = rememberImageSeed("", cover, "")
     return softTone(remember(seed, cover) { CoverTone.of(seed.takeIf { cover.isNotEmpty() && it != ProfilePalette.DEFAULT }) })
 }

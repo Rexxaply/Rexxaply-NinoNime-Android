@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.komik.KomikImg
 import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.data.komik.KomikPoster
@@ -49,13 +50,17 @@ internal fun ComicImage(src: String, id: String, cover: String, title: String, m
 
 /** Kartu komik bergaya PC: sampul utuh 2:3 berpita jenis, skor di sudut kanan, judul dua baris. */
 @Composable
-internal fun ComicItem(c: KomikItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun ComicItem(c: KomikItem, modifier: Modifier = Modifier, note: String = "", onClick: () -> Unit) {
     Column(modifier.clip(CoverShape).clickable(onClick = onClick), Arrangement.spacedBy(7.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(COVER_RATIO).clip(CoverShape).background(Nn.S2)) {
             ComicImage(c.src, c.id, c.cover, c.title, Modifier.fillMaxSize())
             TypeRibbon(c.type, Modifier.align(Alignment.TopStart))
             scoreText(c.score, c.src).takeIf { it.isNotEmpty() }?.let { CoverBadge(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
         }
-        CoverTitle(c.title, Modifier.padding(bottom = 2.dp))
+        // [note] (mis. chapter terbaru) menempel di bawah judul
+        Column(Modifier.padding(bottom = 2.dp), Arrangement.spacedBy(2.dp)) {
+            CoverTitle(c.title, least = if (note.isEmpty()) 2 else 1)
+            if (note.isNotEmpty()) androidx.compose.material3.Text(note, color = Nn.Mu, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 2.dp))
+        }
     }
 }

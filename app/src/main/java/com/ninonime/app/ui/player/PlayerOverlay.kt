@@ -44,7 +44,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -247,9 +246,9 @@ fun PlayerOverlay() {
                 else -> if (embedWait) "Masih memuat, sebentar lagi…" else "Masih mencari, sebentar lagi…"
             } else null
             val statusLine = PlayerHost.statusText ?: waitText
-            val buffering = PlayerHost.buffering && !PlayerHost.isEmbed && !mini && PlayerHost.error == null
+            val buffering = PlayerHost.buffering && !PlayerHost.isEmbed && !mini && PlayerHost.error == null && !PlayerHost.controlsShown      // kendali terlihat: tombol putarnya sendiri yang berubah bentuk
             if ((blocking || buffering) && !pip) Box(Modifier.fillMaxSize().then(if (mini) Modifier else controlInsets(full)), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(if (blocking) 36.dp else 40.dp), color = Nn.Red, strokeWidth = 3.dp)
+                com.ninonime.app.ui.common.MorphLoader(40.dp, Nn.Red)
                 if (blocking) Crossfade(statusLine, animationSpec = tween(180), label = "status", modifier = Modifier.offset(y = 36.dp)) { t ->
                     if (t != null) Text(t, color = Nn.Mu, fontSize = 12.sp)
                 }
@@ -347,7 +346,7 @@ private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
             Text(if (PlayerHost.isLocal) "Folder Lokal" else PlayerHost.pickText ?: com.ninonime.app.ui.screens.epDisplayLabel(a.category, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode]), fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
         }
         if (!PlayerHost.isEmbed) Box(Modifier.size(38.dp).clip(CircleShape).clickable { PlayerHost.toggle() }, contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+            com.ninonime.app.ui.common.PlayGlyph(com.ninonime.app.ui.common.playLook(PlayerHost.playing), 20.dp, Nn.Tx)
         }
         Box(Modifier.size(38.dp).clip(CircleShape).clickable { PlayerHost.close() }, contentAlignment = Alignment.Center) {
             Icon(NnIcons.get("x", 2.2f), "Tutup pemutar", tint = Nn.Tx, modifier = Modifier.size(19.dp))

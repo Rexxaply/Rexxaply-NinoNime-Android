@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -110,7 +109,7 @@ internal fun RadioHomeSection() = Column(Modifier.padding(top = 26.dp)) {
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp).fillMaxWidth().height(50.dp).clip(CircleShape).background(tone.button).clickable { RadioHost.toggle(ctx, first) },
                     Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
                 ) {
-                    if (RadioHost.loading) CircularProgressIndicator(Modifier.size(19.dp), color = tone.onButton, strokeWidth = 2.5.dp) else Icon(NnIcons.get("play", 2f), null, Modifier.size(19.dp), tone.onButton)
+                    com.ninonime.app.ui.common.PlayGlyph(com.ninonime.app.ui.common.playLook(false, RadioHost.loading), 19.dp, tone.onButton)
                     Text(if (RadioHost.loading) "Mencari lagu" else "Putar sekarang", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = tone.onButton)
                 } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).height(30.dp), Alignment.CenterStart) { if (RadioHost.playing) EqualizerBars(true, RadioHost.tap, width = 58.dp, height = 28.dp, color = tone.mark) }

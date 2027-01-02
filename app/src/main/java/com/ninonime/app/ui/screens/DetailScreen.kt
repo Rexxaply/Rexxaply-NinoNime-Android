@@ -225,6 +225,10 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
     val solid by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 260.dp.toPx() } } }
     val barA = animateFloatAsState(if (solid) 1f else 0f, tween(250), label = "detailBar")
 
+    // poster halaman ini besar: sampul yang lebih tajam dicari setelah halamannya mendarat
+    val here = LocalContext.current
+    LaunchedEffect(a?.id, full) { val x = a; if (x != null && full) { delay(500); com.ninonime.app.ui.cover.SharpCovers.want(here, listOf(x)) } }
+
     val tone = rememberPageTone(a)
     androidx.compose.runtime.CompositionLocalProvider(com.ninonime.app.ui.common.LocalPageTone provides tone) {
     Box(Modifier.fillMaxSize().background(tone.back).then(enterFx)) {   // latar di luar layer: tidak ikut transparan
@@ -524,7 +528,7 @@ internal fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boole
 @Composable
 internal fun Backdrop(a: Anime, modifier: Modifier) {
     val ctx = LocalContext.current
-    val model: Any? = if (BuildConfig.DEMO_DATA) R.drawable.demo_cover else uprightCover(a).ifEmpty { null }
+    val model: Any? = if (BuildConfig.DEMO_DATA) R.drawable.demo_cover else uprightCover(a, sharp = false).ifEmpty { null }
     Box(modifier.background(Nn.S1)) {
         if (model != null) AsyncImage(
             model = ImageRequest.Builder(ctx).data(model).size(48, 68).build(), contentDescription = null,
