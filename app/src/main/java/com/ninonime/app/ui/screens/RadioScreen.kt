@@ -29,7 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -77,43 +77,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 private val SLEEPS = listOf(0 to "Tidak dipasang", 15 to "15 menit", 30 to "30 menit", 60 to "1 jam")
-private fun RadioSong.asAnime() = Anime(id = -ani.coerceAtLeast(1), title = anime, cover = cover)
+internal fun RadioSong.asAnime() = Anime(id = -ani.coerceAtLeast(1), title = anime, cover = cover)
 private fun mmss(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
 
 /** Stasiun saat pertama kali diputar: dari tontonan sendiri bila bahannya cukup. */
 @Composable
-private fun rememberFirst(): Pair<Boolean, RadioStation> = remember { Radio.ensure(); val n = Radio.mine().size; (n >= 3) to if (n >= 3) RadioStation.MINE else RadioStation.MIX }
-
-/** Kartu Radio anime di Beranda: putar langsung dari sini, atau ketuk kartunya untuk membuka radionya. */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-@Composable
-internal fun RadioHomeSection() = Column(Modifier.padding(top = 26.dp)) {
-    val ctx = LocalContext.current; val go = LocalOpenTab.current; val (_, first) = rememberFirst()
-    val s = RadioHost.now; val shape = RoundedCornerShape(20.dp)
-    Text("Radio Anime", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 28.sp))
-    Text("Lagu opening dan ending yang disambung terus", style = MaterialTheme.typography.bodySmall, color = Nn.Mu, modifier = Modifier.padding(bottom = 12.dp))
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { go("radio") }.padding(12.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S2), Alignment.Center) {
-            if (s != null) Crossfade(s.cover, animationSpec = tween(500), label = "radio") { CoverImage(it, s.anime, Modifier.fillMaxSize()) }
-            else Icon(NnIcons.get("radio", 2f), null, Modifier.size(28.dp), Nn.RedT)
-        }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(s?.title ?: "Dengarkan sekarang", fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                RadioHost.error ?: s?.let { listOf(it.use, it.anime).filter { t -> t.isNotEmpty() }.joinToString(" · ") } ?: "Tetap jalan saat layar mati",
-                fontSize = 12.sp, lineHeight = 17.sp, color = if (RadioHost.error != null) Nn.RedT else Nn.Mu, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (RadioHost.playing) EqualizerBars(true, RadioHost.tap, width = 34.dp, height = 26.dp)
-        RadioPlay(46.dp, Nn.Red, Color.White) { RadioHost.toggle(ctx, first) }
-    }
-}
+internal fun rememberFirst(): Pair<Boolean, RadioStation> = remember { Radio.ensure(); val n = Radio.mine().size; (n >= 3) to if (n >= 3) RadioStation.MINE else RadioStation.MIX }
 
 @Composable
-private fun RadioPlay(size: Dp, back: Color, ink: Color, onClick: () -> Unit) = Box(Modifier.size(size).clip(CircleShape).background(back).clickable(onClick = onClick), Alignment.Center) {
+internal fun RadioPlay(size: Dp, back: Color, ink: Color, onClick: () -> Unit) = Box(Modifier.size(size).clip(CircleShape).background(back).clickable(onClick = onClick), Alignment.Center) {
     if (RadioHost.loading) CircularProgressIndicator(Modifier.size(size * .44f), color = ink, strokeWidth = 2.5.dp)
     else Icon(NnIcons.get(if (RadioHost.playing) "pause" else "play", 2f), if (RadioHost.playing) "Jeda" else "Putar", Modifier.size(size * .46f), ink)
 }
@@ -235,6 +207,8 @@ private fun OpenAnimeTool(s: RadioSong?) {
     }
 }
 
+private val TIME @Composable get() = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+
 /** Posisi lagunya dibaca di sini saja, jadi layar lainnya tidak disusun ulang tiap detik. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -248,9 +222,10 @@ private fun Times(s: RadioSong?) {
     val shown = if (drag >= 0f) (drag * dur).toLong() else pos
     ThemeProgress(if (dur > 0) (shown.toFloat() / dur).coerceIn(0f, 1f) else 0f, dur > 0, onSeek = { drag = it }) { if (drag >= 0f && dur > 0) { pos = (drag * dur).toLong(); RadioHost.seekTo(pos) }; drag = -1f }
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(if (dur > 0) mmss(shown) else "", fontSize = 11.5.sp, color = Nn.Soft)
-        Box(Modifier.height(24.dp), Alignment.Center) { if (RadioHost.playing) EqualizerBars(true, RadioHost.tap, width = 44.dp, height = 24.dp) }
-        Text(if (dur > 0) mmss(dur) else "", fontSize = 11.5.sp, color = Nn.Soft)
+        // kedua waktunya selebar sama dan angkanya berlebar tetap, jadi spektrum di tengah tidak ikut bergeser tiap detik
+        Text(if (dur > 0) mmss(shown) else "", Modifier.weight(1f), fontSize = 11.5.sp, color = Nn.Soft, style = TIME)
+        Box(Modifier.size(44.dp, 24.dp), Alignment.Center) { if (RadioHost.playing) EqualizerBars(true, RadioHost.tap, width = 44.dp, height = 24.dp) }
+        Text(if (dur > 0) mmss(dur) else "", Modifier.weight(1f), fontSize = 11.5.sp, color = Nn.Soft, textAlign = TextAlign.End, style = TIME)
     }
 }
 

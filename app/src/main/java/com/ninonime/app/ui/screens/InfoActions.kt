@@ -80,7 +80,9 @@ internal fun InfoActionRow(actions: List<InfoAction>, modifier: Modifier = Modif
 /** Sinopsis tanpa kotak: tiga baris, lalu "Selengkapnya" hanya bila teksnya memang lebih panjang. */
 @Composable
 internal fun PlainSynopsis(text: String, open: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
-    var long by remember(text) { mutableStateOf(false) }
+    // disimpan selama halamannya terbuka: bila dihitung ulang tiap kali digulir kembali, baris "Selengkapnya" menyusul sesaat sesudahnya,
+    // tingginya berubah, dan seluruh daftar di bawahnya meloncat ±23dp
+    var long by androidx.compose.runtime.saveable.rememberSaveable(text) { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().animateContentSize().then(if (long) Modifier.clickable(onClick = onToggle) else Modifier), Arrangement.spacedBy(4.dp)) {
         Text(
             text.ifBlank { "Belum ada sinopsis." }, fontSize = 13.sp, lineHeight = 20.sp, color = Nn.Soft, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
