@@ -22,8 +22,8 @@ import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** Anime yang ditag dengan "#judul" di chat (ketuk → halaman Info). */
-data class AnimeTag(val id: Int, val title: String)
+/** Anime yang ditag dengan "#judul" di chat (ketuk → halaman Info). [named] = dari NinoBot: baru namanya yang diketahui, letaknya dicari dengan [TitleFind]. */
+data class AnimeTag(val id: Int, val title: String) { val named get() = id < 0 }
 
 /** Satu pesan chat publik. [sticker] = kunci berkas stiker di R2 atau alamat GIF GIPHY (pesan stiker tidak punya teks). */
 data class ChatMsg(
@@ -39,6 +39,8 @@ data class ChatMsg(
     val stickerRatio: Float = 1f,
     /** Anime yang direkomendasikan lewat kartu; null = tidak ada. */
     val share: ChatShare? = null,
+    /** Jawaban NinoBot. Membalasnya melanjutkan obrolan, asal yang membalas juga yang bertanya (diperiksa server). */
+    val bot: Boolean = false,
 ) {
     val level: LevelInfo get() = Level.of(exp, role)
     /** Tulisan yang ditampilkan; kosong bila pesannya hanya berupa kartu. */
@@ -94,7 +96,10 @@ object Chat {
         cf = o.str("cf")?.takeIf { it.isNotBlank() },
         stickerRatio = GiphyRules.ratio(o.int("image_w") ?: 0, o.int("image_h") ?: 0),
         share = ChatShare.parse(o["share"]),
-    )
+    ).let { m ->
+        // "Judul" di jawaban NinoBot menjadi #Judul yang bisa diketuk
+        if (!o.bool("bot")) m else BotTitles.split(m.body).let { (text, l) -> m.copy(body = text, bot = true, tags = l.mapIndexed { i, t -> AnimeTag(-1 - i, t) }) }
+    }
 
     private fun photoOf(o: JsonObject): Photo? =
         o.str("image_key")?.takeIf { it.isNotBlank() }?.let { Photo(it, o.int("image_w") ?: 0, o.int("image_h") ?: 0) }
@@ -111,13 +116,13 @@ object Chat {
      * Kirim teks (boleh berisi @username & #judul anime), stiker, foto (+ keterangan), atau kartu anime [share] (+ keterangan). Foto diunggah ke R2 dulu;
      * bila server menolak pesannya, berkas foto dihapus lagi. Mengembalikan pesan galat, atau null bila berhasil.
      */
-    suspend fun send(body: String, replyTo: Long?, sticker: Sticker? = null, tags: List<AnimeTag> = emptyList(), photo: PendingPhoto? = null, share: ChatShare? = null): String? {
+    suspend fun send(body: String, replyTo: Long?, sticker: Sticker? = null, tags: List<AnimeTag> = emptyList(), photo: PendingPhoto? = null, share: ChatShare? = null, toBot: Boolean = false): String? {
         val up = photo?.let { Media.upload(it, "chat") }
         val res = try { post(body, replyTo, sticker, tags, up, share) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
         val err = res?.str("error")
         if (err != null) up?.let { Media.remove(it.key) }
-        // @NinoBot / /tanya / /rek: minta bot menjawab. Semua keputusan (cooldown, cache, plafon) di server; di sini cukup menembak sekali.
-        else if (sticker == null && up == null && BotTrigger.matches(body)) res?.lng("id")?.let { askBot(it) }
+        // @NinoBot / /tanya / /rek, atau membalas jawaban NinoBot ([toBot]): minta bot menjawab. Semua keputusan (cooldown, cache, plafon) di server; di sini cukup menembak sekali.
+        else if (sticker == null && up == null && (toBot || BotTrigger.matches(body))) res?.lng("id")?.let { askBot(it) }
         return err
     }
 

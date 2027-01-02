@@ -180,6 +180,7 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 22. `nn-chat-share.sql` kartu anime di Chat Publik: kolom `nn_chat.share`, fungsi `nn_chat_share_clean`, serta `nn_chat_add` dan `nn_chat_list` yang baru. Dijalankan 2 Januari 2027.
 23. `nn-anime-lists.sql` koleksi anime buatan sendiri: tabel `nn_anime_lists` dan `nn_anime_list_items`, fungsi `nn_lists`, `nn_list_items`, `nn_list_save`, `nn_list_drop`, `nn_list_put`. Dijalankan 2 Januari 2027.
 24. `nn-bot-selera.sql` NinoBot dari riwayat: fungsi `nn_bot_taste`. Jalankan sebelum memasang Edge Function `nn-chat-bot` yang baru. Dijalankan 2 Januari 2027.
+25. `nn-bot-ingatan.sql` membalas NinoBot melanjutkan obrolan (hanya yang bertanya), ingatan yang dipadatkan, catatan token harian, dan tanda `bot` di `nn_chat_list`: tabel `nn_bot_memory`, fungsi `nn_bot_recall`, `nn_bot_remember`, `nn_bot_spent`, `nn_bot_thread`. Jalankan sebelum memasang Edge Function `nn-chat-bot` yang baru. Dijalankan 2 Januari 2027.
 
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 

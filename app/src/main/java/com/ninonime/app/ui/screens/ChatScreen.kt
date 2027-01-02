@@ -126,6 +126,13 @@ fun ChatScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
     val openAnime = LocalOpenAnime.current
+    // judul dari NinoBot: dicari dulu di sumber; yang tidak ada persis dibuka di pencarian
+    val openTab = com.ninonime.app.ui.common.LocalOpenTab.current; var finding by remember { mutableStateOf(false) }
+    fun openNamed(title: String) {
+        if (finding) return
+        finding = true; com.ninonime.app.ui.common.NnToast.show("Membuka $title…")
+        scope.launch { try { val a = com.ninonime.app.data.TitleFind.of(title); if (a != null) openAnime(a, "rel") else openTab("a-find/" + com.ninonime.app.data.komik.KomikRoute.enc(ContentCategory.ANIME.name, com.ninonime.app.data.BotTitles.names(title).joinToString("\n"))) } finally { finding = false } }
+    }
     val me = Account.username?.lowercase()
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
@@ -301,7 +308,7 @@ fun ChatScreen(onBack: () -> Unit) {
         scope.launch {
             try {
                 val t = if (sticker == null) tags.filter { body.contains("#" + it.title) }.distinctBy { it.id }.take(3) else emptyList()
-                val e = Chat.send(body, reply?.id, sticker, t, pic, card)
+                val e = Chat.send(body, reply?.id, sticker, t, pic, card, reply?.bot == true)
                 if (e != null) com.ninonime.app.ui.common.NnToast.show(e)
                 else {
                     if (sticker == null) { input = TextFieldValue(""); tags.clear(); photo = null; share = null }
@@ -401,7 +408,7 @@ fun ChatScreen(onBack: () -> Unit) {
                                         insert(at until at, "$gap@${m.username} ")
                                         runCatching { focus.requestFocus() }
                                     },
-                                    onTag = { t -> openAnime(Anime(id = t.id, title = t.title), "rel") },
+                                    onTag = { t -> if (t.named) openNamed(t.title) else openAnime(Anime(id = t.id, title = t.title), "rel") },
                                     onShare = { s, play -> if (play) PlayerHost.openFirst(s.anime, s.episode) else openAnime(s.anime, "link") },
                                 ) }
                             }

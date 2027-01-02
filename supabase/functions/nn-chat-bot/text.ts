@@ -3,7 +3,7 @@
 
 export const MAX_Q = 300;       // panjang pertanyaan yang boleh dikirim ke API AI
 export const MAX_CTX = 200;     // panjang tiap pesan konteks
-export const MAX_REPLY = 500;   // panjang jawaban yang boleh disimpan
+export const MAX_REPLY = 480;   // panjang jawaban; sisanya sampai 500 untuk @nama yang ditambahkan server
 export const FALLBACK_TEXT = "NinoBot lagi sibuk, coba tanya lagi sebentar lagi ya.";
 
 const TRIG = /(^|[\s(])(@ninobot|\/tanya|\/rek)(?=$|[\s.,!?:;)])/gi;
@@ -41,7 +41,12 @@ export function normalizeQuestion(q: string): string {
 /** Pertanyaan yang bergantung pada obrolan sebelumnya (pendek / merujuk "tadi", "itu"): konteks dipakai & jawabannya TIDAK di-cache. */
 export function needsContext(norm: string): boolean {
   if (norm.split(" ").filter(Boolean).length <= 3) return true;
-  return /\b(tadi|itu|tersebut|barusan|lanjut|lainnya|serupa|mirip|yang ini|yang itu|dia|mereka)\b/.test(norm);
+  return /\b(tadi|itu|tersebut|barusan|lanjut|lainnya|serupa|mirip|yang ini|yang itu|yang (pertama|kedua|ketiga|terakhir)|nomor \d|dia|mereka)\b/.test(norm);
+}
+
+/** Balasan yang tidak butuh jawaban ("makasih", "oke sip", "wkwk"): NinoBot diam supaya tidak membuang biaya. */
+export function isThanks(norm: string): boolean {
+  return /^((makasih|makasi|terima kasih|thanks?|thx|tq|ok(e|ay)?|sip+|siap|mantap|nice|good|baik|iya+|ya|yoi|(wk)+w?|(ha|he|hi)+h?|banyak|ya+|bot|min|kak|bang|gan)(\s|$))+$/.test(norm.trim());
 }
 
 /** Minta saran dari riwayat tontonannya sendiri. Harus disebut terang-terangan, karena jawabannya tampil di chat publik. Jawabannya tidak pernah di-cache. */
@@ -60,6 +65,56 @@ export function tasteBlock(raw: unknown): string {
   return `<selera>\n${genres.length ? `Genre yang sering ditonton: ${genres.join(", ")}\n` : ""}Sudah ditonton: ${titles.join("; ")}\n</selera>\n`;
 }
 
+// ---- ingatan obrolan. Dipadatkan tanpa memanggil AI, dengan ukuran tetap: obrolan sepanjang apa pun menambah paling banyak ±1.800 karakter.
+export interface Turn { q: string; a: string }
+export interface Memory { summary: string; turns: Turn[] }
+export const KEEP_TURNS = 2;        // tanya jawab yang disimpan utuh
+export const MAX_TURN_Q = 160;
+export const MAX_TURN_A = 300;
+export const MAX_SUMMARY = 400;
+
+/** Judul yang disebut di sebuah jawaban; ditulis AI di antara tanda kutip dua. */
+export function titlesIn(reply: string): string[] {
+  return [...new Set([...reply.matchAll(/"([^"\n]{2,80})"/g)].map((m) => m[1].trim()).filter(Boolean))];
+}
+
+/** Ingatan dari server → bentuk yang pasti (isi yang janggal dibuang). */
+export function parseMemory(raw: unknown): Memory {
+  const o = (raw ?? {}) as { summary?: unknown; turns?: unknown };
+  const turns = (Array.isArray(o.turns) ? o.turns : []).filter((t) => t && typeof t.q === "string" && typeof t.a === "string")
+    .map((t) => ({ q: cleanInput(t.q, MAX_TURN_Q), a: cleanInput(t.a, MAX_TURN_A) }));
+  return { summary: typeof o.summary === "string" ? cleanInput(o.summary, MAX_SUMMARY) : "", turns: turns.slice(-KEEP_TURNS) };
+}
+
+/** Menambah satu tanya jawab; yang paling lama dipadatkan menjadi "pertanyaan: judul yang disarankan", dan ringkasan terlama dibuang bila penuh. */
+export function remember(m: Memory, q: string, a: string): Memory {
+  const turns = [...m.turns, { q: cleanInput(q, MAX_TURN_Q), a: cleanInput(a, MAX_TURN_A) }];
+  const notes = m.summary ? m.summary.split(" | ") : [];
+  while (turns.length > KEEP_TURNS) {
+    const t = turns.shift()!; const found = titlesIn(t.a);
+    notes.push(`${t.q.slice(0, 60).trim()}: ${(found.length ? found.join(", ") : t.a).slice(0, 110).trim()}`.replace(/\|/g, "/"));
+  }
+  while (notes.length > 1 && notes.join(" | ").length > MAX_SUMMARY) notes.shift();
+  return { summary: notes.join(" | ").slice(0, MAX_SUMMARY), turns };
+}
+
+/** Ingatan → blok data untuk AI; kosong bila belum ada apa-apa. [quoted] = jawaban NinoBot yang sedang dibalas pengguna. */
+export function memoryBlock(m: Memory, quoted = "", asked = ""): string {
+  const l: string[] = [];
+  if (m.summary) l.push(`Ringkasan lama: ${m.summary}`);
+  for (const t of m.turns) l.push(`Pengguna: ${t.q}`, `NinoBot: ${t.a}`);
+  let c = cleanInput(quoted.replace(/^@\S+\s+/, ""), MAX_TURN_A);
+  if (c && m.turns.at(-1)?.a.slice(0, 100) === c.slice(0, 100)) c = "";      // jawaban terakhirnya sendiri: sudah ada di atas
+  const q = cleanInput(stripTriggers(asked), MAX_TURN_Q);
+  return (l.length ? `<obrolan_sebelumnya>\n${l.join("\n")}\n</obrolan_sebelumnya>\n` : "") + (c ? `<pesan_dibalas>\n${q ? `Pengguna: ${q}\nNinoBot: ` : ""}${c}\n</pesan_dibalas>\n` : "");
+}
+
+/** Jumlah token dari jawaban penyedia AI: masukan, masukan yang kena cache, dan keluaran. */
+export function spentOf(usage: unknown): [number, number, number] {
+  const u = (usage ?? {}) as Record<string, unknown>; const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? Math.floor(x) : 0);
+  return [n(u.prompt_tokens), n(u.prompt_cache_hit_tokens) || n((u.prompt_tokens_details as Record<string, unknown> | undefined)?.cached_tokens), n(u.completion_tokens)];
+}
+
 export async function sha256Hex(s: string): Promise<string> {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -73,7 +128,7 @@ const BLOCK = /\b(porn\w*|bokep|hentai|nsfw|xxx|ngentot|memek|kontol)\b/i;
  */
 export function sanitizeReply(raw: unknown): string {
   if (typeof raw !== "string") return "";
-  let s = raw.replace(CTRL_RE, " ");
+  let s = raw.replace(CTRL_RE, " ").replace(/[\u201C\u201D\u201E\u201F]/g, '"');
   s = s.replace(/<think>[\s\S]*?<\/think>/gi, " ").replace(/```[\s\S]*?```/g, " ").replace(/`+/g, "");
   s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]*>/g, " ");
   s = s.replace(URL_RE, " ").replace(EMAIL_RE, " ").replace(DOMAIN_RE, " ");
@@ -85,6 +140,8 @@ export function sanitizeReply(raw: unknown): string {
     const at = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("\n"), cut.lastIndexOf(" "));
     s = (at > MAX_REPLY * 0.5 ? cut.slice(0, at + 1) : cut).trimEnd() + "…";
   }
+  // tanda kutip yang kehilangan pasangannya (terpotong) membuat judul berikutnya salah baca di aplikasi
+  if ((s.match(/"/g)?.length ?? 0) % 2) { const at = s.lastIndexOf('"'); s = (s.slice(0, at) + s.slice(at + 1)).trim(); }
   return s;
 }
 
