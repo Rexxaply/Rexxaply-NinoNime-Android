@@ -153,7 +153,7 @@ class TalkTest {
 
     @Test fun aturanChat() {
         val rows = ChatFlow.items(TalkSample.chat, 8)
-        assertEquals(1, rows.count { it is DayItem }); assertEquals(listOf(true, false, true, true, true, false, true, true, true), rows.filterIsInstance<MsgItem>().map { it.head })
+        assertEquals(1, rows.count { it is DayItem }); assertEquals(listOf(true, false, true, true, true, false, true, true, true, true), rows.filterIsInstance<MsgItem>().map { it.head })
         assertEquals("@", ChatFlow.token("halo @", 6, emptyList())?.kind?.toString()); assertNull(ChatFlow.token("surel a@b.com", 13, emptyList()))
         assertEquals("kota hu", ChatFlow.token("nonton #kota hu", 15, emptyList())?.query); assertTrue(ChatFlow.mentions("hai @Rexxa.", "rexxa"))
         val d = ChatDraft(); d.input = TextFieldValue("nonton #kota", TextRange(12)); val t = d.token!!
